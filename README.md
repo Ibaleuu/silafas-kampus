@@ -1,12 +1,12 @@
-# Web Pelaporan Kerusakan Fasilitas Kampus
+# SILAFAS — Web Pelaporan Kampus
 
 ## 📌 Tentang Project
 
-Project ini merupakan sistem pelaporan kerusakan fasilitas kampus berbasis web. Sistem dibuat untuk memudahkan mahasiswa dalam melaporkan kerusakan fasilitas serta membantu pihak kampus dalam menerima, mengelola, memantau, dan menindaklanjuti laporan secara lebih terstruktur.
+SILAFAS membantu mahasiswa melaporkan kerusakan fasilitas dan menyampaikan keluhan terkait perkuliahan atau layanan kampus. Petugas kampus menangani laporan dari satu dashboard, dan mahasiswa dapat mengikuti perkembangan laporannya.
 
 ## 🎯 Tujuan
 
-- Memudahkan mahasiswa dalam menyampaikan laporan kerusakan fasilitas.
+- Memudahkan mahasiswa menyampaikan laporan fasilitas dan keluhan kampus.
 - Membantu pihak kampus menerima dan mengelola laporan secara terpusat.
 - Memudahkan pemantauan status laporan.
 - Membuat proses pelaporan lebih terstruktur dan terdokumentasi.
@@ -69,133 +69,69 @@ Tanggung jawab utama:
 - Memastikan website responsive dan dapat digunakan dengan baik.
 - Melakukan testing dan memperbaiki bug pada sisi frontend.
 
-## 🔐 Aturan Hak Akses
+## Kebutuhan proyek
 
-Sistem memiliki pembagian hak akses berdasarkan role pengguna, yaitu **Mahasiswa/User** dan **Admin/Petugas**.
+Dokumen ini menjadi acuan untuk desain UI/UX, frontend, backend, dan database. Statusnya usulan untuk review tim melalui [issue #1](https://github.com/alyadwi0505/web-pelaporan-fasilitas-kampus/issues/1).
 
-### 👨‍🎓 Mahasiswa/User
+### Peran dan fitur pengguna
 
-Mahasiswa dapat:
+| Fitur | Mahasiswa (`mahasiswa`) | Petugas kampus (`admin`) |
+| --- | --- | --- |
+| Akses akun | Daftar dan masuk | Masuk dengan akun petugas |
+| Pengajuan | Kirim laporan fasilitas atau keluhan mahasiswa | Terima laporan di dashboard admin |
+| Daftar dan detail | Lihat riwayat, status, dan catatan admin pada laporan sendiri | Lihat laporan, informasi pelapor, status, lokasi, dan foto yang tersedia |
+| Penyaringan | Cari laporan sendiri dan saring berdasarkan status | Cari laporan dan saring berdasarkan jenis, status, atau gedung |
+| Perubahan laporan | Edit kategori, deskripsi, dan urgensi keluhan sendiri atau batalkan dengan konfirmasi selama status `Diajukan` | Perbarui status dan catatan tindak lanjut |
 
-- Login ke dalam sistem.
-- Membuat laporan kerusakan fasilitas.
-- Mengisi lokasi kerusakan berupa gedung, lantai, dan ruangan.
-- Menuliskan deskripsi kerusakan.
-- Mengunggah foto kerusakan.
-- Melihat laporan yang dibuat oleh dirinya sendiri.
-- Melihat detail laporan miliknya sendiri.
-- Melihat status laporan miliknya.
-- Melihat riwayat laporan miliknya.
+### Data pengajuan
 
-**Mahasiswa tidak dapat melihat laporan yang dibuat oleh mahasiswa/user lain.**
+| Informasi | Laporan fasilitas | Keluhan mahasiswa |
+| --- | --- | --- |
+| Jenis | `facility` | `complaint` |
+| Kategori | Wajib, misalnya AC, proyektor, atau sanitasi | Wajib, misalnya perkuliahan, administrasi, kebersihan, atau keamanan |
+| Gedung, lantai, dan ruangan | Ketiganya wajib diisi | Formulir keluhan tidak meminta lokasi fisik |
+| Deskripsi | Wajib, jelaskan kerusakan dan dampaknya | Wajib, jelaskan masalah dan kapan terjadi |
+| Foto | Wajib, JPG, JPEG, atau PNG hingga 2 MB | Formulir keluhan tidak menerima foto |
+| Urgensi | Standar `Sedang` pada formulir fasilitas | `Rendah`, `Sedang`, atau `Tinggi`, dengan pilihan awal `Sedang` |
 
-### 👨‍💼 Admin/Petugas
+Formulir web menerima deskripsi 10–1.000 karakter. Sistem menetapkan pemilik, status awal, dan waktu pengajuan secara otomatis. Petugas dapat memberikan catatan tindak lanjut hingga 2.000 karakter, misalnya perubahan jadwal kelas setelah dikonfirmasi.
 
-Admin/Petugas dapat:
+### Alur penanganan
 
-- Login ke dalam sistem.
-- Melihat seluruh laporan yang dibuat oleh mahasiswa/user.
-- Melihat detail setiap laporan.
-- Melihat informasi pelapor.
-- Melihat lokasi kerusakan.
-- Melihat foto kerusakan.
-- Melihat deskripsi kerusakan.
-- Mengubah status laporan.
-- Mengelola dan menindaklanjuti laporan.
+| Status API | Tampilan | Makna |
+| --- | --- | --- |
+| `Diajukan` | Menunggu Verifikasi | Laporan diterima dan menunggu pemeriksaan. |
+| `Diverifikasi` | Diverifikasi | Petugas sudah memeriksa laporan. |
+| `Diproses` | Sedang Diproses | Petugas sedang menindaklanjuti laporan. |
+| `Selesai` | Selesai | Petugas telah menyelesaikan tindak lanjut. |
 
-**Admin/Petugas dapat melihat laporan dari seluruh mahasiswa/user.**
+Urutan penanganan yang diharapkan adalah `Diajukan` → `Diverifikasi` → `Diproses` → `Selesai`. Admin memilih status dari empat nilai tersebut dan dapat menyimpan catatan secara terpisah. Mahasiswa dapat memuat status terbaru dari riwayat laporannya.
 
-### 📋 Ringkasan Hak Akses
+### Kebutuhan database
 
-| Fitur | Mahasiswa/User | Admin/Petugas |
-|---|---|---|
-| Login | ✅ | ✅ |
-| Membuat laporan | ✅ | - |
-| Melihat laporan sendiri | ✅ | ✅ |
-| Melihat laporan user lain | ❌ | ✅ |
-| Melihat detail laporan | Milik sendiri | Semua laporan |
-| Melihat foto laporan | Milik sendiri | Semua laporan |
-| Melihat status laporan | Milik sendiri | Semua laporan |
-| Mengubah status laporan | ❌ | ✅ |
-| Mengelola laporan | ❌ | ✅ |
+| Tabel | Data utama |
+| --- | --- |
+| `users` | ID, nama, email unik, hash kata sandi, peran, dan waktu pencatatan. Registrasi publik membuat akun mahasiswa. |
+| `reports` | ID, `user_id`, jenis, kategori, lokasi, deskripsi, path foto, status, urgensi, catatan admin, dan waktu pencatatan. Lokasi, foto, dan catatan dapat bernilai `null` sesuai jenis dan kondisi laporan. |
+| `personal_access_tokens` | Data token autentikasi Laravel Sanctum yang terhubung dengan akun. |
 
-## 🔄 Alur Kerja
+Satu akun dapat memiliki banyak laporan. `reports.user_id` mereferensikan `users.id`. Berkas foto disimpan melalui penyimpanan Laravel, sedangkan tabel laporan menyimpan path-nya. Skema ada di [migration Laravel](backend/database/migrations/).
 
-Secara sederhana, alur pengerjaan project:
+### Kebutuhan API
 
-**UI/UX → Frontend → Backend → Integrasi → Testing**
+| Metode dan endpoint | Akses | Fungsi |
+| --- | --- | --- |
+| `POST /api/auth/register` | Publik | Daftar sebagai mahasiswa. |
+| `POST /api/auth/login` | Publik | Autentikasi dan buat token Sanctum. |
+| `GET /api/user` | Token pengguna | Ambil profil akun yang aktif. |
+| `POST /api/reports` | Token pengguna | Ajukan laporan. Pengajuan melalui UI tersedia di dashboard mahasiswa. |
+| `GET /api/reports/my-reports` | Token pengguna | Ambil laporan milik akun yang aktif. |
+| `PATCH /api/reports/{id}` | Mahasiswa pemilik | Ubah kategori, deskripsi, atau urgensi keluhan berstatus `Diajukan`. |
+| `DELETE /api/reports/{id}` | Mahasiswa pemilik | Batalkan keluhan berstatus `Diajukan`. |
+| `GET /api/admin/reports` | Admin | Ambil daftar laporan dan informasi pelapor. Filter API mendukung `status` dan `gedung`. |
+| `PATCH /api/admin/reports/{id}/status` | Admin | Perbarui status, catatan tindak lanjut, atau keduanya. |
 
-UI/UX merancang tampilan dan alur pengguna, kemudian Frontend mengimplementasikan desain tersebut menjadi website. Backend menyiapkan database dan API yang dibutuhkan oleh Frontend. Setelah keduanya selesai, Frontend dan Backend diintegrasikan dan dilakukan testing.
-
-## 📋 Fitur Utama
-
-### 👨‍🎓 User/Mahasiswa
-
-- Login
-- Dashboard
-- Membuat laporan kerusakan
-- Memilih kategori fasilitas
-- Mengisi gedung
-- Mengisi lantai
-- Mengisi ruangan
-- Menuliskan deskripsi kerusakan
-- Upload foto kerusakan
-- Melihat detail laporan milik sendiri
-- Melihat status laporan milik sendiri
-- Melihat riwayat laporan milik sendiri
-
-### 👨‍💼 Admin/Petugas
-
-- Login
-- Dashboard admin
-- Melihat seluruh laporan mahasiswa
-- Melihat detail laporan
-- Melihat informasi pelapor
-- Melihat lokasi kerusakan
-- Melihat foto kerusakan
-- Melihat deskripsi kerusakan
-- Mengubah status laporan
-- Mengelola dan menindaklanjuti laporan
-
-## 📝 Informasi Laporan Kerusakan
-
-Setiap laporan kerusakan memiliki informasi:
-
-- **Kategori fasilitas** — jenis fasilitas yang mengalami kerusakan.
-- **Gedung** — gedung tempat fasilitas berada.
-- **Lantai** — lantai tempat kerusakan berada.
-- **Ruangan** — nomor atau nama ruangan tempat kerusakan berada.
-- **Deskripsi kerusakan** — penjelasan mengenai kerusakan yang terjadi.
-- **Foto kerusakan** — foto sebagai bukti atau pendukung laporan.
-- **Status laporan** — status perkembangan laporan.
-- **Tanggal laporan** — waktu laporan dibuat.
-
-Contoh laporan:
-
-> **Fasilitas:** AC  
-> **Gedung:** Gedung A  
-> **Lantai:** 3  
-> **Ruangan:** Lab Komputer 301  
-> **Deskripsi:** AC tidak menyala dan mengeluarkan suara saat dinyalakan.  
-> **Foto:** Foto kondisi AC.
-
-## 🔀 Status Laporan
-
-Laporan akan memiliki beberapa status:
-
-**Diajukan → Diverifikasi → Diproses → Selesai**
-
-### Diajukan
-Laporan telah dibuat dan dikirim oleh mahasiswa.
-
-### Diverifikasi
-Laporan telah diperiksa oleh admin/petugas.
-
-### Diproses
-Kerusakan sedang dalam proses penanganan.
-
-### Selesai
-Kerusakan telah selesai ditangani.
+Endpoint terlindungi menggunakan token `Bearer`. Pengajuan dengan foto menggunakan `multipart/form-data`. Kontrak rute ada di [Laravel API](backend/routes/api.php).
 
 ## 📌 GitHub Workflow
 
@@ -214,67 +150,7 @@ Setiap anggota diharapkan:
 - Melakukan review sebelum perubahan di-merge.
 - Menutup issue setelah pekerjaan selesai dan sudah di-merge.
 
-## 📂 File Kode yang Berhasil Dibuat
+## Struktur dan cara menjalankan
 
-### 💻 Backend — Laravel Core, API, Migration & Controllers
-
-Berikut merupakan file utama yang telah dibuat untuk menangani database, autentikasi, API, laporan kerusakan, dan pengelolaan laporan oleh Admin.
-
-1. **`app/Models/User.php`**  
-   Model User yang digunakan untuk mengelola data pengguna, relasi dengan laporan, serta helper untuk membedakan role `admin` dan `mahasiswa`.
-
-2. **`app/Models/Report.php`**  
-   Model Laporan Kerusakan yang menyimpan data kategori fasilitas, gedung, lantai, ruangan, deskripsi, foto, dan status laporan.
-
-3. **`database/migrations/2026_01_01_000001_create_users_table.php`**  
-   Migration untuk membuat tabel `users` sebagai tempat penyimpanan data pengguna.
-
-4. **`database/migrations/2026_01_01_000002_create_reports_table.php`**  
-   Migration untuk membuat tabel `reports`, termasuk relasi `user_id` dengan tabel `users` dan status laporan.
-
-5. **`app/Http/Controllers/AuthController.php`**  
-   Controller yang menangani proses autentikasi pengguna, termasuk Login dan Token Authentication menggunakan Laravel Sanctum.
-
-6. **`app/Http/Controllers/ReportController.php`**  
-   Controller yang menangani pengajuan laporan mahasiswa, pengambilan data laporan, serta upload foto kerusakan.
-
-7. **`app/Http/Controllers/AdminReportController.php`**  
-   Controller yang menangani pengelolaan laporan oleh Admin, termasuk melihat laporan dan memperbarui status laporan.
-
-8. **`routes/web.php`**  
-   Berisi routing untuk halaman web aplikasi berbasis Laravel Blade.
-
-9. **`routes/api.php`**  
-   Berisi routing REST API yang digunakan untuk komunikasi antara aplikasi dengan backend serta authentication menggunakan Sanctum.
-
-
-### 🖥️ Frontend — Laravel Blade Views & Tailwind CSS
-
-Frontend aplikasi menggunakan Laravel Blade dan Tailwind CSS untuk membangun tampilan halaman yang digunakan oleh mahasiswa dan Admin.
-
-1. **`resources/views/layouts/app.blade.php`**  
-   Master layout yang digunakan oleh halaman aplikasi, termasuk Navbar, informasi role user, Toast Alert, dan konfigurasi Tailwind CSS.
-
-2. **`resources/views/auth/login.blade.php`**  
-   Halaman Login yang digunakan oleh mahasiswa dan Admin untuk masuk ke dalam sistem.
-
-3. **`resources/views/reports/create.blade.php`**  
-   Form pengajuan laporan kerusakan fasilitas yang dilengkapi dengan fitur Instant Image Preview menggunakan JavaScript.
-
-4. **`resources/views/reports/index.blade.php`**  
-   Dashboard Mahasiswa yang menampilkan ringkasan laporan, daftar laporan milik mahasiswa, dan status laporan.
-
-5. **`resources/views/admin/dashboard.blade.php`**  
-   Dashboard Admin yang menampilkan seluruh laporan mahasiswa, filter berdasarkan status, serta fitur untuk memperbarui status laporan.
-
-
-## 🚀 Cara Menjalankan Project
-
-Ikuti langkah berikut untuk menjalankan project secara lokal.
-
-### 1. Install Dependency
-
-Pastikan PHP, Composer, dan database sudah tersedia pada komputer.
-
-```bash
-composer install
+- [Frontend](Frontend/) menggunakan React dan Vite. Jalankan `npm ci` dan `npm run dev` dari folder tersebut.
+- [Backend](backend/) menyediakan API Laravel dengan Sanctum dan MySQL. Ikuti [panduan konfigurasi backend](backend/README.md), lalu jalankan `php artisan storage:link` dari folder `backend` jika tautan penyimpanan untuk foto belum tersedia.
