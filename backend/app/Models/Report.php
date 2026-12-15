@@ -24,9 +24,15 @@ class Report extends Model
         'ruangan',
         'description',
         'photo_url',
+        'photo_mime',
+        'photo_data',
         'status',
         'admin_note',
         'urgency',
+    ];
+
+    protected $hidden = [
+        'photo_data',
     ];
 
     public function user(): BelongsTo

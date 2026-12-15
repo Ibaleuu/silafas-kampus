@@ -10,6 +10,9 @@ use Illuminate\Support\Facades\Route;
 // Endpoint register lama tetap tersedia.
 Route::post('/register', [RegisterController::class, 'store']);
 
+// Endpoint publik foto laporan.
+Route::get('/reports/{id}/photo', [ReportController::class, 'photo'])->whereNumber('id');
+
 // Endpoint autentikasi.
 Route::prefix('auth')->group(function () {
     Route::post('/register', [RegisterController::class, 'store']);

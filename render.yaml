@@ -1,0 +1,37 @@
+services:
+  - type: web
+    name: silafas-api
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /up
+    envVars:
+      - key: APP_NAME
+        value: SILAFAS
+      - key: APP_ENV
+        value: production
+      - key: APP_DEBUG
+        value: "false"
+      - key: APP_KEY
+        generateValue: true
+      - key: LOG_CHANNEL
+        value: stderr
+      - key: SESSION_DRIVER
+        value: cookie
+      - key: CACHE_STORE
+        value: file
+      - key: QUEUE_CONNECTION
+        value: sync
+      - key: DB_CONNECTION
+        value: pgsql
+      - key: DB_URL
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS
+        value: "*"
+      - key: ADMIN_NAME
+        value: Admin SILAFAS
+      - key: ADMIN_EMAIL
+        value: admin@silafas.ac.id
+      - key: ADMIN_PASSWORD
+        sync: false

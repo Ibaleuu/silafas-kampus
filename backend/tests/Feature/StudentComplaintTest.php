@@ -135,7 +135,7 @@ class StudentComplaintTest extends TestCase
         $this->postJson('/api/reports', $payload)
             ->assertUnprocessable()->assertJsonValidationErrors(['gedung', 'lantai', 'ruangan', 'photo']);
 
-        $this->post('/api/reports', $payload + [
+        $response = $this->post('/api/reports', $payload + [
             'gedung' => 'Gedung A',
             'lantai' => 'Lantai 1',
             'ruangan' => 'Kelas 101',
@@ -143,5 +143,9 @@ class StudentComplaintTest extends TestCase
                 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII='
             )),
         ], ['Accept' => 'application/json'])->assertCreated()->assertJsonPath('data.type', 'facility');
+
+        $reportId = $response->json('data.id');
+        $this->assertStringEndsWith("/api/reports/{$reportId}/photo", $response->json('data.photo_url'));
+        $this->get("/api/reports/{$reportId}/photo")->assertOk()->assertHeader('Content-Type', 'image/png');
     }
 }

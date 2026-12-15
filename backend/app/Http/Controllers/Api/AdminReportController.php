@@ -91,6 +91,13 @@ class AdminReportController extends Controller
 
     private function formatReport(Report $report, Request $request): array
     {
+        $photoUrl = null;
+        if ($report->photo_data) {
+            $photoUrl = $request->getSchemeAndHttpHost() . '/api/reports/' . $report->id . '/photo';
+        } elseif ($report->photo_url) {
+            $photoUrl = $request->getSchemeAndHttpHost() . '/storage/' . $report->photo_url;
+        }
+
         return [
             'id' => $report->id,
             'user_id' => $report->user_id,
@@ -100,9 +107,7 @@ class AdminReportController extends Controller
             'lantai' => $report->lantai,
             'ruangan' => $report->ruangan,
             'description' => $report->description,
-            'photo_url' => $report->photo_url
-                ? $request->getSchemeAndHttpHost() . '/storage/' . $report->photo_url
-                : null,
+            'photo_url' => $photoUrl,
             'status' => $report->status,
             'admin_note' => $report->admin_note,
             'urgency' => $report->urgency,

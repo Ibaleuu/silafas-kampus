@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { api } from '../services/api';
 import { useToast } from '../context/ToastContext';
@@ -16,6 +16,10 @@ export function Register() {
 
   const { showToast } = useToast();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    api.warmUp();
+  }, []);
 
   const validate = () => {
     const errs = {};

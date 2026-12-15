@@ -6,9 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Models\Report;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ReportController extends Controller
 {
@@ -28,33 +30,56 @@ class ReportController extends Controller
             'photo' => [Rule::requiredIf($isFacility), Rule::prohibitedIf(! $isFacility), 'nullable', 'image', 'mimes:jpg,jpeg,png', 'max:2048'],
         ]);
 
-        $photoPath = $request->file('photo')?->store('reports', 'public');
-        abort_if($photoPath === false, 500, 'Foto gagal disimpan. Silakan coba lagi.');
+        $photoFile = $request->file('photo');
+        $photoMime = null;
+        $photoData = null;
 
-        try {
-            $report = $request->user()->reports()->create([
-                'type' => $type,
-                'category' => $validated['category'],
-                'gedung' => $validated['gedung'] ?? null,
-                'lantai' => $validated['lantai'] ?? null,
-                'ruangan' => $validated['ruangan'] ?? null,
-                'description' => $validated['description'],
-                'urgency' => $validated['urgency'] ?? Report::DEFAULT_URGENCY,
-                'photo_url' => $photoPath,
-                'status' => 'Diajukan',
-            ]);
-        } catch (\Throwable $error) {
-            if ($photoPath !== null) {
-                Storage::disk('public')->delete($photoPath);
-            }
-
-            throw $error;
+        if ($photoFile !== null) {
+            $rawContents = file_get_contents($photoFile->getRealPath());
+            abort_if($rawContents === false, 500, 'Foto gagal dibaca. Silakan coba lagi.');
+            $photoMime = $photoFile->getMimeType() ?: 'image/jpeg';
+            $photoData = base64_encode($rawContents);
         }
+
+        $report = $request->user()->reports()->create([
+            'type' => $type,
+            'category' => $validated['category'],
+            'gedung' => $validated['gedung'] ?? null,
+            'lantai' => $validated['lantai'] ?? null,
+            'ruangan' => $validated['ruangan'] ?? null,
+            'description' => $validated['description'],
+            'urgency' => $validated['urgency'] ?? Report::DEFAULT_URGENCY,
+            'photo_url' => null,
+            'photo_mime' => $photoMime,
+            'photo_data' => $photoData,
+            'status' => 'Diajukan',
+        ]);
 
         return response()->json([
             'message' => 'Laporan berhasil dibuat.',
             'data' => $this->formatReport($report, $request),
         ], 201);
+    }
+
+    public function photo(int $id): Response|StreamedResponse
+    {
+        $report = Report::query()->findOrFail($id);
+
+        if ($report->photo_data) {
+            $binary = base64_decode($report->photo_data, true);
+            abort_if($binary === false, 404);
+
+            return response($binary, 200, [
+                'Content-Type' => $report->photo_mime ?: 'image/jpeg',
+                'Cache-Control' => 'public, max-age=31536000, immutable',
+            ]);
+        }
+
+        if ($report->photo_url && Storage::disk('public')->exists($report->photo_url)) {
+            return Storage::disk('public')->response($report->photo_url);
+        }
+
+        abort(404, 'Foto laporan tidak ditemukan.');
     }
 
     public function update(Request $request, int $id): JsonResponse
@@ -119,6 +144,13 @@ class ReportController extends Controller
 
     private function formatReport(Report $report, Request $request): array
     {
+        $photoUrl = null;
+        if ($report->photo_data) {
+            $photoUrl = $request->getSchemeAndHttpHost() . '/api/reports/' . $report->id . '/photo';
+        } elseif ($report->photo_url) {
+            $photoUrl = $request->getSchemeAndHttpHost() . '/storage/' . $report->photo_url;
+        }
+
         return [
             'id' => $report->id,
             'user_id' => $report->user_id,
@@ -128,9 +160,7 @@ class ReportController extends Controller
             'lantai' => $report->lantai,
             'ruangan' => $report->ruangan,
             'description' => $report->description,
-            'photo_url' => $report->photo_url
-                ? $request->getSchemeAndHttpHost() . '/storage/' . $report->photo_url
-                : null,
+            'photo_url' => $photoUrl,
             'status' => $report->status,
             'admin_note' => $report->admin_note,
             'urgency' => $report->urgency,

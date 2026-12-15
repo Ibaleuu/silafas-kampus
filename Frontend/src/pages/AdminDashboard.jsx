@@ -2,7 +2,6 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { api } from '../services/api';
 import { analytics } from '../services/analytics';
 import { REPORT_STATUSES, REPORT_TYPES, reportLocation } from '../services/reportLabels';
-import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { StatCard } from '../components/common/StatCard';
 import { Badge } from '../components/common/Badge';
@@ -43,7 +42,6 @@ export function AdminDashboard() {
   const [statusModalReport, setStatusModalReport] = useState(null);
 
   const { showToast } = useToast();
-  const { token } = useAuth();
 
   const fetchReports = useCallback(async () => {
     try {
@@ -152,10 +150,6 @@ export function AdminDashboard() {
           <RefreshCw size={16} /> Segarkan Data
         </button>
       </div>
-
-      {token?.startsWith('mock-token-') && (
-        <p className="report-demo-notice">Mode demo. Perubahan status hanya tersimpan di browser ini.</p>
-      )}
 
       {/* Stats Grid */}
       <div className="stat-grid">

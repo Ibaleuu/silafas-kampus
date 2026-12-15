@@ -6,10 +6,20 @@ const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => {
+    const savedToken = localStorage.getItem('silafas_token');
+    if (savedToken?.startsWith('mock-token-')) {
+      localStorage.removeItem('silafas_token');
+      localStorage.removeItem('silafas_user');
+      localStorage.removeItem('silafas_mock_reports');
+      return null;
+    }
     const saved = localStorage.getItem('silafas_user');
     return saved ? JSON.parse(saved) : null;
   });
-  const [token, setToken] = useState(() => localStorage.getItem('silafas_token') || null);
+  const [token, setToken] = useState(() => {
+    const savedToken = localStorage.getItem('silafas_token');
+    return savedToken && !savedToken.startsWith('mock-token-') ? savedToken : null;
+  });
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -30,8 +40,8 @@ export function AuthProvider({ children }) {
     setLoading(false);
   }, []);
 
-  const login = async (email, password, allowDemo = false) => {
-    const res = await api.login({ email, password }, allowDemo);
+  const login = async (email, password) => {
+    const res = await api.login({ email, password });
     const authToken = res.token;
     const userData = res.user;
 

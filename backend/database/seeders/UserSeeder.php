@@ -8,24 +8,20 @@ use Illuminate\Database\Seeder;
 class UserSeeder extends Seeder
 {
     /**
-     * Run the database seeds.
+     * Seed only the production campus admin account (no demo student account).
      */
     public function run(): void
     {
+        $adminEmail = env('ADMIN_EMAIL', 'admin@silafas.ac.id');
+        $adminName = env('ADMIN_NAME', 'Admin SILAFAS');
+        $adminPassword = env('ADMIN_PASSWORD', 'AdminSilafas123!');
+
         $admin = User::firstOrNew([
-            'email' => 'admin@example.com',
+            'email' => $adminEmail,
         ]);
-        $admin->name = 'Admin Kampus';
-        $admin->password = 'Admin123!';
+        $admin->name = $adminName;
+        $admin->password = $adminPassword;
         $admin->role = 'admin';
         $admin->save();
-
-        $mahasiswa = User::firstOrNew([
-            'email' => 'mahasiswa@example.com',
-        ]);
-        $mahasiswa->name = 'Mahasiswa Contoh';
-        $mahasiswa->password = 'Mahasiswa123!';
-        $mahasiswa->role = 'mahasiswa';
-        $mahasiswa->save();
     }
 }

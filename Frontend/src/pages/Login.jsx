@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { Building2, ArrowRight, ShieldCheck, GraduationCap, Loader2 } from 'lucide-react';
+import { api } from '../services/api';
+import { Building2, ArrowRight, Loader2 } from 'lucide-react';
 import campusPhoto from '../assets/gedung-kampus.png';
 import './Login.css';
 
@@ -15,6 +16,10 @@ export function Login() {
   const { login } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    api.warmUp();
+  }, []);
 
   const validate = () => {
     const errs = {};
@@ -49,32 +54,6 @@ export function Login() {
       }
     } catch (err) {
       showToast(err.message || 'Email atau password salah.', 'error');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleQuickLogin = async (role) => {
-    const creds =
-      role === 'admin'
-        ? { email: 'admin@example.com', password: 'Admin123!' }
-        : { email: 'mahasiswa@example.com', password: 'Mahasiswa123!' };
-
-    setEmail(creds.email);
-    setPassword(creds.password);
-    setErrors({});
-    setLoading(true);
-
-    try {
-      const user = await login(creds.email, creds.password, true);
-      showToast(`Login demo berhasil sebagai ${user.name}!`, 'success');
-      if (user.role === 'admin') {
-        navigate('/admin');
-      } else {
-        navigate('/dashboard');
-      }
-    } catch (err) {
-      showToast(err.message || 'Login gagal.', 'error');
     } finally {
       setLoading(false);
     }
@@ -169,33 +148,6 @@ export function Login() {
               )}
             </button>
           </form>
-
-          {/* Quick Demo Credentials */}
-          <div style={{ marginTop: '24px', paddingTop: '20px', borderTop: '1px solid var(--border-light)' }}>
-            <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', textAlign: 'center', marginBottom: '10px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-              Akun Percobaan Cepat (Demo):
-            </p>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => handleQuickLogin('mahasiswa')}
-                style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
-              >
-                <GraduationCap size={15} color="#0284c7" />
-                <span>Mahasiswa</span>
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => handleQuickLogin('admin')}
-                style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
-              >
-                <ShieldCheck size={15} color="#e11d48" />
-                <span>Admin</span>
-              </button>
-            </div>
-          </div>
 
           {/* Register Link */}
           <div style={{ textAlign: 'center', marginTop: '20px', fontSize: '0.85rem', color: 'var(--text-muted)' }}>

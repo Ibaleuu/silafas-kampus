@@ -31,7 +31,7 @@ export function StudentDashboard() {
   const [selectedReport, setSelectedReport] = useState(null);
   const [complaintAction, setComplaintAction] = useState(null);
 
-  const { user, token } = useAuth();
+  const { user } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
 
@@ -139,10 +139,6 @@ export function StudentDashboard() {
           <span>Buat Laporan Baru</span>
         </button>
       </div>
-
-      {token?.startsWith('mock-token-') && (
-        <p className="report-demo-notice">Mode demo. Laporan hanya tersimpan di browser ini.</p>
-      )}
 
       {/* Stats Cards */}
       <div className="stat-grid">
