@@ -99,6 +99,7 @@ export function AdminDashboard() {
     <div className="page-container">
       {/* Header Banner */}
       <div
+        className="dashboard-hero-banner"
         style={{
           background: 'linear-gradient(135deg, #1e293b, #0f172a)',
           borderRadius: 'var(--radius-xl)',

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
 import { ProtectedRoute } from './routes/ProtectedRoute';
@@ -21,7 +21,7 @@ function DashboardLayout({ children, title }) {
     <div className="app-layout">
       <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
       <div className="main-wrapper">
-        <Navbar onToggleSidebar={() => setSidebarOpen(true)} title={title} />
+        <Navbar onToggleSidebar={() => setSidebarOpen(true)} sidebarOpen={sidebarOpen} title={title} />
         {children}
       </div>
     </div>
@@ -80,7 +80,7 @@ export function App() {
               <Route
                 path="/dashboard"
                 element={
-                  <DashboardLayout title="Dashboard Pelaporan Mahasiswa">
+                  <DashboardLayout title="Dashboard Mahasiswa">
                     <StudentDashboard />
                   </DashboardLayout>
                 }
@@ -88,7 +88,7 @@ export function App() {
               <Route
                 path="/reports/create"
                 element={
-                  <DashboardLayout title="Pengajuan Laporan Kampus">
+                  <DashboardLayout title="Buat Laporan">
                     <CreateReport />
                   </DashboardLayout>
                 }
@@ -100,7 +100,7 @@ export function App() {
               <Route
                 path="/admin"
                 element={
-                  <DashboardLayout title="Portal Administrasi & Sarana Kampus">
+                  <DashboardLayout title="Dashboard Admin">
                     <AdminDashboard />
                   </DashboardLayout>
                 }

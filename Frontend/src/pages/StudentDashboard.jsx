@@ -86,6 +86,7 @@ export function StudentDashboard() {
     <div className="page-container">
       {/* Welcome Banner */}
       <div
+        className="dashboard-hero-banner"
         style={{
           background: 'linear-gradient(135deg, var(--primary-700), #1e1b4b)',
           borderRadius: 'var(--radius-xl)',
