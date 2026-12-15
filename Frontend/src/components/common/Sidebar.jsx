@@ -2,8 +2,10 @@ import React from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
+  LayoutGrid,
+  ClipboardList,
+  Users,
   PlusCircle,
-  ShieldCheck,
   Building2,
   LogOut,
   X,
@@ -62,11 +64,30 @@ export function Sidebar({ isOpen, onClose }) {
             <>
               <NavLink
                 to="/admin"
+                end
                 className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
                 onClick={onClose}
               >
-                <ShieldCheck size={19} />
-                <span>Kelola Laporan</span>
+                <LayoutGrid size={19} />
+                <span>Ikhtisar</span>
+              </NavLink>
+
+              <NavLink
+                to="/admin/reports"
+                className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
+                onClick={onClose}
+              >
+                <ClipboardList size={19} />
+                <span>Data Laporan</span>
+              </NavLink>
+
+              <NavLink
+                to="/admin/users"
+                className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
+                onClick={onClose}
+              >
+                <Users size={19} />
+                <span>Pengguna</span>
               </NavLink>
             </>
           ) : (

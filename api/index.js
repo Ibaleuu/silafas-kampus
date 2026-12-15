@@ -692,6 +692,76 @@ export default async function handler(req, res) {
       });
     }
 
+    // 11. Admin: Delete report
+    const adminDeleteReportMatch = path.match(/^\/api\/admin\/reports\/(\d+)$/);
+    if (adminDeleteReportMatch && method === 'DELETE') {
+      if (currentUser.role !== 'admin') {
+        return sendJson(res, 403, { message: 'Akses khusus admin.' });
+      }
+      const reportId = Number(adminDeleteReportMatch[1]);
+      const deleted = await db.query('DELETE FROM reports WHERE id = $1 RETURNING id', [reportId]);
+      if (deleted.rows.length === 0) {
+        return sendJson(res, 404, { message: 'Laporan tidak ditemukan.' });
+      }
+      return sendJson(res, 200, { message: 'Laporan berhasil dihapus.' });
+    }
+
+    // 12. Admin: List registered users
+    if (path === '/api/admin/users' && method === 'GET') {
+      if (currentUser.role !== 'admin') {
+        return sendJson(res, 403, { message: 'Akses khusus admin.' });
+      }
+      const search = (searchParams.get('search') || '').trim();
+      const values = [];
+      let whereClause = '';
+      if (search) {
+        values.push(`%${search}%`);
+        whereClause = 'WHERE u.name ILIKE $1 OR u.email ILIKE $1';
+      }
+
+      const result = await db.query(
+        `SELECT u.id, u.name, u.email, u.role, u.created_at,
+                COUNT(r.id)::int AS reports_count
+         FROM users u
+         LEFT JOIN reports r ON r.user_id = u.id
+         ${whereClause}
+         GROUP BY u.id
+         ORDER BY u.created_at DESC, u.id DESC`,
+        values
+      );
+
+      return sendJson(res, 200, {
+        message: 'Daftar akun pengguna berhasil diambil.',
+        data: result.rows.map((u) => ({
+          id: Number(u.id),
+          name: u.name,
+          email: u.email,
+          role: u.role,
+          reports_count: Number(u.reports_count || 0),
+          created_at: u.created_at,
+        })),
+      });
+    }
+
+    // 13. Admin: Delete user account (cannot delete self)
+    const adminDeleteUserMatch = path.match(/^\/api\/admin\/users\/(\d+)$/);
+    if (adminDeleteUserMatch && method === 'DELETE') {
+      if (currentUser.role !== 'admin') {
+        return sendJson(res, 403, { message: 'Akses khusus admin.' });
+      }
+      const userId = Number(adminDeleteUserMatch[1]);
+      if (userId === currentUser.id) {
+        return sendJson(res, 422, { message: 'Anda tidak dapat menghapus akun admin yang sedang digunakan.' });
+      }
+
+      await db.query('DELETE FROM personal_access_tokens WHERE tokenable_id = $1', [userId]);
+      const deleted = await db.query('DELETE FROM users WHERE id = $1 RETURNING id', [userId]);
+      if (deleted.rows.length === 0) {
+        return sendJson(res, 404, { message: 'Akun pengguna tidak ditemukan.' });
+      }
+      return sendJson(res, 200, { message: 'Akun pengguna berhasil dihapus.' });
+    }
+
     return sendJson(res, 404, { message: 'Endpoint API tidak ditemukan.' });
   } catch (err) {
     console.error('[SILAFAS API Error]', err);

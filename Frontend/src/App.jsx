@@ -11,7 +11,9 @@ import { Login } from './pages/Login';
 import { Register } from './pages/Register';
 import { StudentDashboard } from './pages/StudentDashboard';
 import { CreateReport } from './pages/CreateReport';
+import { AdminOverview } from './pages/AdminOverview';
 import { AdminDashboard } from './pages/AdminDashboard';
+import { AdminUsers } from './pages/AdminUsers';
 import { NotFound } from './pages/NotFound';
 
 function DashboardLayout({ children, title }) {
@@ -100,8 +102,24 @@ export function App() {
               <Route
                 path="/admin"
                 element={
-                  <DashboardLayout title="Dashboard Admin">
+                  <DashboardLayout title="Ikhtisar Admin">
+                    <AdminOverview />
+                  </DashboardLayout>
+                }
+              />
+              <Route
+                path="/admin/reports"
+                element={
+                  <DashboardLayout title="Data Laporan">
                     <AdminDashboard />
+                  </DashboardLayout>
+                }
+              />
+              <Route
+                path="/admin/users"
+                element={
+                  <DashboardLayout title="Pengguna">
+                    <AdminUsers />
                   </DashboardLayout>
                 }
               />

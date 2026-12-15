@@ -117,4 +117,22 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify(changes),
     }),
+
+  deleteAdminReport: (id) =>
+    request(`/api/admin/reports/${id}`, {
+      method: 'DELETE',
+    }),
+
+  // Admin Users
+  getAdminUsers: (search = '') => {
+    const queryString = search.trim() ? `?search=${encodeURIComponent(search.trim())}` : '';
+    return request(`/api/admin/users${queryString}`, {
+      method: 'GET',
+    });
+  },
+
+  deleteAdminUser: (id) =>
+    request(`/api/admin/users/${id}`, {
+      method: 'DELETE',
+    }),
 };

@@ -1,25 +1,24 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { api } from '../services/api';
 import { analytics } from '../services/analytics';
 import { REPORT_STATUSES, REPORT_TYPES, reportLocation } from '../services/reportLabels';
 import { useToast } from '../context/ToastContext';
-import { StatCard } from '../components/common/StatCard';
 import { Badge } from '../components/common/Badge';
 import { UrgencyBadge } from '../components/reports/ReportUrgency';
 import { ReportDetailModal } from '../components/reports/ReportDetailModal';
 import { StatusChangeModal } from '../components/reports/StatusChangeModal';
 import {
-  FileText,
-  Clock,
-  Wrench,
-  CheckCircle2,
   Search,
   Eye,
   Edit,
+  Trash2,
   RefreshCw,
+  AlertTriangle,
+  X,
+  Loader2,
 } from 'lucide-react';
 
-const BUILDINGS = [
+const DEFAULT_BUILDINGS = [
   'Gedung A (Teknik)',
   'Gedung B (MIPA)',
   'Gedung C (Ekonomi & Bisnis)',
@@ -40,6 +39,8 @@ export function AdminDashboard() {
 
   const [detailModalReport, setDetailModalReport] = useState(null);
   const [statusModalReport, setStatusModalReport] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   const { showToast } = useToast();
 
@@ -62,143 +63,94 @@ export function AdminDashboard() {
     setReports((prev) => prev.map((r) => (r.id === updatedReport.id ? { ...r, ...updatedReport } : r)));
   };
 
-  // Stats computation
-  const totalCount = reports.length;
-  const diajukanCount = reports.filter((r) => r.status === 'Diajukan').length;
-  const diverifikasiCount = reports.filter((r) => r.status === 'Diverifikasi').length;
-  const diprosesCount = reports.filter((r) => r.status === 'Diproses').length;
-  const selesaiCount = reports.filter((r) => r.status === 'Selesai').length;
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      const res = await api.deleteAdminReport(deleteTarget.id);
+      setReports((prev) => prev.filter((r) => r.id !== deleteTarget.id));
+      showToast(res.message || `Laporan #${deleteTarget.id} berhasil dihapus.`, 'success');
+      setDeleteTarget(null);
+    } catch (err) {
+      showToast(err.message || 'Gagal menghapus laporan.', 'error');
+    } finally {
+      setDeleting(false);
+    }
+  };
 
-  // Search filter
-  const searchLower = searchQuery.trim().toLowerCase();
+  const buildingOptions = useMemo(() => {
+    const set = new Set(DEFAULT_BUILDINGS);
+    reports.forEach((r) => {
+      if (r.gedung) set.add(r.gedung);
+    });
+    return Array.from(set);
+  }, [reports]);
+
+  // Filtering
   const filteredReports = reports.filter((r) => {
-    const type = r.type || 'facility';
-    if (typeFilter && typeFilter !== type) return false;
-    if (statusFilter && statusFilter !== r.status) return false;
-    if (buildingFilter && buildingFilter !== r.gedung) return false;
-
-    const matchCategory = r.category?.toLowerCase().includes(searchLower);
-    const matchLocation = reportLocation(r).toLowerCase().includes(searchLower);
-    const matchReporter = r.user?.name?.toLowerCase().includes(searchLower) || r.user?.email?.toLowerCase().includes(searchLower);
-    const matchDesc = r.description?.toLowerCase().includes(searchLower);
-    return matchCategory || matchLocation || matchReporter || matchDesc;
+    const reportType = r.type || 'facility';
+    const matchesType = !typeFilter || reportType === typeFilter;
+    const matchesStatus = !statusFilter || r.status === statusFilter;
+    const matchesBuilding = !buildingFilter || r.gedung === buildingFilter;
+    const q = searchQuery.toLowerCase();
+    const matchesSearch =
+      !q ||
+      r.category?.toLowerCase().includes(q) ||
+      r.gedung?.toLowerCase().includes(q) ||
+      r.ruangan?.toLowerCase().includes(q) ||
+      r.description?.toLowerCase().includes(q) ||
+      r.user?.name?.toLowerCase().includes(q) ||
+      r.user?.email?.toLowerCase().includes(q);
+    return matchesType && matchesStatus && matchesBuilding && matchesSearch;
   });
 
   const formatDate = (dateString) => {
     if (!dateString) return '-';
-    return new Date(dateString).toLocaleDateString('id-ID', {
-      day: 'numeric',
+    return new Intl.DateTimeFormat('id-ID', {
+      day: '2-digit',
       month: 'short',
       year: 'numeric',
       hour: '2-digit',
       minute: '2-digit',
-    });
+    }).format(new Date(dateString));
   };
 
   return (
     <div className="page-container">
-      {/* Header Banner */}
-      <div
-        className="dashboard-hero-banner"
-        style={{
-          background: 'linear-gradient(135deg, #1e293b, #0f172a)',
-          borderRadius: 'var(--radius-xl)',
-          padding: '28px 32px',
-          color: 'white',
-          marginBottom: '28px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: '20px',
-          border: '1px solid rgba(255, 255, 255, 0.08)',
-        }}
-      >
+      {/* Header */}
+      <div className="admin-page-head">
         <div>
-          <span
-            style={{
-              fontSize: '0.75rem',
-              fontWeight: 700,
-              textTransform: 'uppercase',
-              letterSpacing: '0.08em',
-              background: 'rgba(244, 63, 94, 0.2)',
-              color: '#fb7185',
-              padding: '4px 12px',
-              borderRadius: 'var(--radius-full)',
-              display: 'inline-block',
-              marginBottom: '10px',
-            }}
-          >
-            Panel Administrator
-          </span>
-          <h1 style={{ fontSize: '1.75rem', fontWeight: 800, letterSpacing: '-0.02em', lineHeight: 1.2 }}>
-            Pengelolaan Laporan Kampus
-          </h1>
-          <p style={{ color: '#94a3b8', fontSize: '0.92rem', marginTop: '6px' }}>
-            Tinjau laporan mahasiswa dan perbarui status tindak lanjutnya.
+          <span className="admin-kicker">Administrasi Kampus</span>
+          <h1 className="admin-page-title">Data Laporan</h1>
+          <p className="admin-page-subtitle">
+            Tinjau laporan mahasiswa, perbarui status tindak lanjut, atau hapus laporan yang sudah tidak diperlukan.
           </p>
         </div>
 
-        <button
-          onClick={() => {
-            setLoading(true);
-            fetchReports();
-          }}
-          disabled={loading}
-          className="btn btn-secondary"
-          style={{ background: 'rgba(255, 255, 255, 0.1)', color: 'white', borderColor: 'rgba(255, 255, 255, 0.2)' }}
-        >
-          <RefreshCw size={16} /> Segarkan Data
-        </button>
+        <div className="admin-head-actions">
+          <button
+            type="button"
+            onClick={() => {
+              setLoading(true);
+              fetchReports();
+            }}
+            disabled={loading}
+            className="btn btn-secondary"
+          >
+            <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
+            <span>Segarkan</span>
+          </button>
+        </div>
       </div>
 
-      {/* Stats Grid */}
-      <div className="stat-grid">
-        <StatCard
-          label="Total Aduan Masuk"
-          value={totalCount}
-          icon={FileText}
-          accentColor="#4f46e5"
-          iconBg="#eef2ff"
-        />
-        <StatCard
-          label="Menunggu Verifikasi"
-          value={diajukanCount}
-          icon={Clock}
-          accentColor="#f59e0b"
-          iconBg="#fffbeb"
-        />
-        <StatCard
-          label="Diverifikasi"
-          value={diverifikasiCount}
-          icon={Eye}
-          accentColor="#2563eb"
-          iconBg="#eff6ff"
-        />
-        <StatCard
-          label="Sedang Diproses"
-          value={diprosesCount}
-          icon={Wrench}
-          accentColor="#8b5cf6"
-          iconBg="#f5f3ff"
-        />
-        <StatCard
-          label="Selesai"
-          value={selesaiCount}
-          icon={CheckCircle2}
-          accentColor="#10b981"
-          iconBg="#ecfdf5"
-        />
-      </div>
-
-      {/* Filter and Search Bar */}
-      <div className="card" style={{ marginBottom: '24px' }}>
+      {/* Filters Bar */}
+      <div className="card" style={{ marginBottom: '20px' }}>
         <div className="card-body" style={{ padding: '16px 20px' }}>
           <div className="admin-filters-grid">
             {/* Search */}
             <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
               <Search
-                size={18}
+                size={17}
                 style={{
                   position: 'absolute',
                   left: '14px',
@@ -232,40 +184,34 @@ export function AdminDashboard() {
               ))}
             </select>
 
-            {/* Filter Status */}
-            <div>
-              <select
-                className="form-control"
-                aria-label="Filter status"
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-              >
-                <option value="">Semua status</option>
-                {Object.entries(REPORT_STATUSES).map(([st, { label }]) => (
-                  <option key={st} value={st}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <select
+              className="form-control"
+              aria-label="Filter status"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+            >
+              <option value="">Semua status</option>
+              {Object.entries(REPORT_STATUSES).map(([st, { label }]) => (
+                <option key={st} value={st}>
+                  {label}
+                </option>
+              ))}
+            </select>
 
-            {/* Filter Building */}
-            <div>
-              <select
-                className="form-control"
-                aria-label="Filter gedung"
-                value={buildingFilter}
-                onChange={(e) => setBuildingFilter(e.target.value)}
-                disabled={typeFilter === 'complaint'}
-              >
-                <option value="">Semua gedung</option>
-                {BUILDINGS.map((b) => (
-                  <option key={b} value={b}>
-                    {b}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <select
+              className="form-control"
+              aria-label="Filter gedung"
+              value={buildingFilter}
+              onChange={(e) => setBuildingFilter(e.target.value)}
+              disabled={typeFilter === 'complaint'}
+            >
+              <option value="">Semua gedung</option>
+              {buildingOptions.map((b) => (
+                <option key={b} value={b}>
+                  {b}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
       </div>
@@ -276,6 +222,7 @@ export function AdminDashboard() {
           <h2 className="card-title">Daftar Seluruh Laporan Mahasiswa ({filteredReports.length})</h2>
           {(statusFilter || buildingFilter || typeFilter || searchQuery) && (
             <button
+              type="button"
               className="btn btn-ghost btn-sm"
               onClick={() => {
                 setStatusFilter('');
@@ -299,7 +246,7 @@ export function AdminDashboard() {
                 <th>Lokasi</th>
                 <th>Status</th>
                 <th>Waktu Masuk</th>
-                <th style={{ textAlign: 'center' }}>Aksi</th>
+                <th style={{ textAlign: 'right' }}>Aksi</th>
               </tr>
             </thead>
             <tbody>
@@ -312,32 +259,37 @@ export function AdminDashboard() {
               ) : filteredReports.length === 0 ? (
                 <tr>
                   <td colSpan={7} style={{ textAlign: 'center', padding: '48px', color: 'var(--text-muted)' }}>
-                    Tidak ada laporan yang sesuai dengan filter.
+                    {reports.length === 0
+                      ? 'Belum ada laporan mahasiswa yang masuk.'
+                      : 'Tidak ada laporan yang sesuai dengan filter.'}
                   </td>
                 </tr>
               ) : (
                 filteredReports.map((report) => (
                   <tr key={report.id}>
-                    <td style={{ fontWeight: 700, color: 'var(--text-muted)' }}>#{report.id}</td>
+                    <td style={{ fontWeight: 700, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+                      #{report.id}
+                    </td>
                     <td>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: '170px' }}>
                         <div
                           style={{
-                            width: '28px',
-                            height: '28px',
+                            width: '30px',
+                            height: '30px',
                             borderRadius: '50%',
                             background: 'var(--primary-100)',
                             color: 'var(--primary-700)',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
-                            fontSize: '0.75rem',
+                            fontSize: '0.78rem',
                             fontWeight: 700,
+                            flexShrink: 0,
                           }}
                         >
                           {report.user?.name ? report.user.name.charAt(0).toUpperCase() : 'M'}
                         </div>
-                        <div>
+                        <div style={{ minWidth: 0 }}>
                           <div style={{ fontWeight: 600 }}>{report.user?.name || 'Mahasiswa'}</div>
                           <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
                             {report.user?.email || '-'}
@@ -352,7 +304,7 @@ export function AdminDashboard() {
                         style={{
                           fontSize: '0.78rem',
                           color: 'var(--text-muted)',
-                          maxWidth: '220px',
+                          maxWidth: '210px',
                           whiteSpace: 'nowrap',
                           overflow: 'hidden',
                           textOverflow: 'ellipsis',
@@ -361,19 +313,24 @@ export function AdminDashboard() {
                         {report.description}
                       </div>
                     </td>
-                    <td>
+                    <td style={{ minWidth: '130px' }}>
                       {reportLocation(report) || '—'}
                     </td>
                     <td>
                       <Badge status={report.status} />
-                      {report.type === 'complaint' && <div className="report-urgency"><UrgencyBadge urgency={report.urgency} /></div>}
+                      {report.type === 'complaint' && (
+                        <div className="report-urgency">
+                          <UrgencyBadge urgency={report.urgency} />
+                        </div>
+                      )}
                     </td>
-                    <td style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                    <td style={{ fontSize: '0.82rem', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
                       {formatDate(report.created_at)}
                     </td>
                     <td>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
+                      <div className="admin-row-actions">
                         <button
+                          type="button"
                           className="btn btn-secondary btn-sm"
                           onClick={() => {
                             analytics.capture('report_detail_viewed', {
@@ -388,9 +345,18 @@ export function AdminDashboard() {
                           <Eye size={14} /> Detail
                         </button>
                         <button
+                          type="button"
+                          className="btn btn-danger-outline btn-sm"
+                          onClick={() => setDeleteTarget(report)}
+                          title="Hapus laporan"
+                        >
+                          <Trash2 size={14} /> Hapus
+                        </button>
+                        <button
+                          type="button"
                           className="btn btn-primary btn-sm"
                           onClick={() => setStatusModalReport(report)}
-                          title="Ubah Status Laporan"
+                          title="Ubah status laporan"
                         >
                           <Edit size={14} /> Ubah Status
                         </button>
@@ -419,6 +385,63 @@ export function AdminDashboard() {
         report={statusModalReport}
         onStatusUpdated={handleStatusUpdated}
       />
+
+      {/* Delete Confirmation Modal */}
+      {deleteTarget && (
+        <div className="modal-backdrop" onClick={() => !deleting && setDeleteTarget(null)}>
+          <div className="modal-content" style={{ maxWidth: '460px' }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3 className="modal-title" style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--danger-600)' }}>
+                <AlertTriangle size={20} /> Hapus Laporan #{deleteTarget.id}
+              </h3>
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() => setDeleteTarget(null)}
+                disabled={deleting}
+                aria-label="Tutup dialog"
+              >
+                <X size={20} />
+              </button>
+            </div>
+            <div className="modal-body">
+              <p style={{ fontSize: '0.94rem', color: 'var(--text-main)', marginBottom: '12px' }}>
+                Yakin ingin menghapus laporan <strong>{deleteTarget.category}</strong> dari{' '}
+                <strong>{deleteTarget.user?.name || 'Mahasiswa'}</strong>?
+              </p>
+              <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>
+                Data laporan beserta foto bukti (jika ada) akan dihapus permanen dari database dan tidak dapat dikembalikan.
+              </p>
+            </div>
+            <div className="modal-footer">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setDeleteTarget(null)}
+                disabled={deleting}
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger"
+                onClick={handleConfirmDelete}
+                disabled={deleting}
+              >
+                {deleting ? (
+                  <>
+                    <Loader2 size={15} className="animate-spin" /> Menghapus...
+                  </>
+                ) : (
+                  <>
+                    <Trash2 size={15} /> Ya, Hapus Permanen
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

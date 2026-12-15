@@ -496,6 +496,18 @@ img {
   background: var(--danger-600);
 }
 
+.btn-danger-outline {
+  background: var(--bg-surface);
+  color: var(--danger-600);
+  border: 1px solid #fecaca;
+}
+
+.btn-danger-outline:hover:not(:disabled) {
+  background: #fef2f2;
+  border-color: #f87171;
+  color: #b91c1c;
+}
+
 .btn-ghost {
   color: var(--text-muted);
   background: transparent;
@@ -1047,6 +1059,298 @@ textarea.form-control {
 .timeline-step.current .timeline-label {
   color: var(--primary-700);
   font-weight: 700;
+}
+
+/* ==========================================================================
+   Admin Executive Views (Ikhtisar, Data Laporan, Pengguna)
+   ========================================================================== */
+
+.admin-page-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.admin-kicker {
+  display: inline-block;
+  font-size: 0.74rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: var(--primary-600);
+  margin-bottom: 4px;
+}
+
+.admin-page-title {
+  font-size: 1.7rem;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  color: var(--text-main);
+  line-height: 1.18;
+}
+
+.admin-page-subtitle {
+  font-size: 0.9rem;
+  color: var(--text-muted);
+  margin-top: 4px;
+}
+
+.admin-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.admin-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  background: var(--bg-surface);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  margin-bottom: 24px;
+  overflow: hidden;
+}
+
+.admin-kpi-cell {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 20px 24px;
+  border-right: 1px solid var(--border-light);
+}
+
+.admin-kpi-cell:last-child {
+  border-right: none;
+}
+
+.admin-kpi-label {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.admin-kpi-value {
+  font-size: 1.65rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--text-main);
+}
+
+.admin-kpi-value.kpi-amber {
+  color: #d97706;
+}
+
+.admin-kpi-value.kpi-indigo {
+  color: var(--primary-600);
+}
+
+.admin-kpi-value.kpi-emerald {
+  color: #059669;
+}
+
+.admin-charts-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.admin-chart-head {
+  padding: 20px 24px 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.admin-chart-title {
+  font-size: 1.08rem;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.admin-chart-sub {
+  font-size: 0.83rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.admin-chart-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--primary-700);
+  background: var(--primary-50);
+  padding: 4px 10px;
+  border-radius: var(--radius-full);
+  white-space: nowrap;
+}
+
+.admin-empty-text {
+  font-size: 0.9rem;
+  color: var(--text-muted);
+  padding: 16px 0;
+}
+
+.admin-bar-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.admin-bar-row {
+  display: grid;
+  grid-template-columns: minmax(110px, 165px) 1fr auto;
+  align-items: center;
+  gap: 14px;
+}
+
+.admin-bar-label {
+  font-size: 0.88rem;
+  font-weight: 500;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.admin-bar-track {
+  height: 10px;
+  border-radius: var(--radius-full);
+  background: #e2e8f0;
+  overflow: hidden;
+}
+
+.admin-bar-fill {
+  height: 100%;
+  border-radius: var(--radius-full);
+  background: linear-gradient(90deg, #0d9488, #10b981);
+  transition: width 350ms ease;
+}
+
+.admin-bar-fill.admin-bar-fill-indigo {
+  background: linear-gradient(90deg, var(--primary-600), #6366f1);
+}
+
+.admin-bar-count {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--text-main);
+  min-width: 24px;
+  text-align: right;
+}
+
+.admin-row-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.admin-users-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.role-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--radius-full);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.role-pill-admin {
+  background: #fff1f2;
+  color: #be123c;
+  border: 1px solid #fecdd3;
+}
+
+.role-pill-mahasiswa {
+  background: #eef2ff;
+  color: #4338ca;
+  border: 1px solid #c7d2fe;
+}
+
+.self-account-tag {
+  display: inline-block;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #059669;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  padding: 4px 10px;
+  border-radius: var(--radius-full);
+}
+
+@media (max-width: 960px) {
+  .admin-kpi-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-kpi-cell {
+    border-bottom: 1px solid var(--border-light);
+  }
+
+  .admin-kpi-cell:nth-child(2n) {
+    border-right: none;
+  }
+
+  .admin-kpi-cell:nth-last-child(-n+2) {
+    border-bottom: none;
+  }
+
+  .admin-charts-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .admin-page-title {
+    font-size: 1.4rem;
+  }
+
+  .admin-head-actions {
+    width: 100%;
+  }
+
+  .admin-head-actions .btn {
+    flex: 1;
+  }
+
+  .admin-kpi-cell {
+    padding: 14px 16px;
+  }
+
+  .admin-kpi-label {
+    font-size: 0.78rem;
+  }
+
+  .admin-kpi-value {
+    font-size: 1.4rem;
+  }
+
+  .admin-bar-row {
+    grid-template-columns: minmax(90px, 125px) 1fr auto;
+    gap: 10px;
+  }
+
+  .admin-users-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
 }
 
 /* ==========================================================================
