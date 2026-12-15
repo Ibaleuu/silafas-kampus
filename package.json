@@ -1,0 +1,14 @@
+{
+  "name": "silafas-kampus",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "npm --prefix Frontend ci && npm --prefix Frontend run build"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.2",
+    "busboy": "^1.6.0",
+    "pg": "^8.16.0"
+  }
+}

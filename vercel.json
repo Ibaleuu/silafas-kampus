@@ -1,0 +1,23 @@
+{
+  "buildCommand": "npm --prefix Frontend ci && npm --prefix Frontend run build",
+  "outputDirectory": "Frontend/dist",
+  "functions": {
+    "api/index.js": {
+      "maxDuration": 30
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/up",
+      "destination": "/api/index?__route=__up"
+    },
+    {
+      "source": "/api/(.*)",
+      "destination": "/api/index?__route=$1"
+    },
+    {
+      "source": "/((?!api(?:/|$)|up(?:/|$)).*)",
+      "destination": "/index.html"
+    }
+  ]
+}
