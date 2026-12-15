@@ -237,10 +237,10 @@ export function AdminDashboard() {
         </div>
 
         <div className="table-container">
-          <table className="data-table">
+          <table className="data-table admin-reports-table">
             <thead>
               <tr>
-                <th>ID</th>
+                <th style={{ width: '54px' }}>No</th>
                 <th>Pelapor</th>
                 <th>Kategori</th>
                 <th>Lokasi</th>
@@ -265,24 +265,24 @@ export function AdminDashboard() {
                   </td>
                 </tr>
               ) : (
-                filteredReports.map((report) => (
+                filteredReports.map((report, index) => (
                   <tr key={report.id}>
                     <td style={{ fontWeight: 700, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
-                      #{report.id}
+                      {index + 1}
                     </td>
                     <td>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: '170px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: '150px' }}>
                         <div
                           style={{
-                            width: '30px',
-                            height: '30px',
+                            width: '28px',
+                            height: '28px',
                             borderRadius: '50%',
                             background: 'var(--primary-100)',
                             color: 'var(--primary-700)',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
-                            fontSize: '0.78rem',
+                            fontSize: '0.75rem',
                             fontWeight: 700,
                             flexShrink: 0,
                           }}
@@ -290,21 +290,21 @@ export function AdminDashboard() {
                           {report.user?.name ? report.user.name.charAt(0).toUpperCase() : 'M'}
                         </div>
                         <div style={{ minWidth: 0 }}>
-                          <div style={{ fontWeight: 600 }}>{report.user?.name || 'Mahasiswa'}</div>
-                          <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                          <div style={{ fontWeight: 600, fontSize: '0.86rem' }}>{report.user?.name || 'Mahasiswa'}</div>
+                          <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)' }}>
                             {report.user?.email || '-'}
                           </div>
                         </div>
                       </div>
                     </td>
                     <td>
-                      <div style={{ fontWeight: 600 }}>{report.category}</div>
-                      <div className="report-form-help">{REPORT_TYPES[report.type || 'facility']}</div>
+                      <div style={{ fontWeight: 600, fontSize: '0.87rem' }}>{report.category}</div>
+                      <div className="report-form-help" style={{ fontSize: '0.78rem', marginBottom: '2px' }}>{REPORT_TYPES[report.type || 'facility']}</div>
                       <div
                         style={{
-                          fontSize: '0.78rem',
+                          fontSize: '0.76rem',
                           color: 'var(--text-muted)',
-                          maxWidth: '210px',
+                          maxWidth: '175px',
                           whiteSpace: 'nowrap',
                           overflow: 'hidden',
                           textOverflow: 'ellipsis',
@@ -313,7 +313,7 @@ export function AdminDashboard() {
                         {report.description}
                       </div>
                     </td>
-                    <td style={{ minWidth: '130px' }}>
+                    <td style={{ fontSize: '0.84rem', maxWidth: '140px' }}>
                       {reportLocation(report) || '—'}
                     </td>
                     <td>
@@ -324,14 +324,14 @@ export function AdminDashboard() {
                         </div>
                       )}
                     </td>
-                    <td style={{ fontSize: '0.82rem', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+                    <td style={{ fontSize: '0.79rem', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
                       {formatDate(report.created_at)}
                     </td>
                     <td>
                       <div className="admin-row-actions">
                         <button
                           type="button"
-                          className="btn btn-secondary btn-sm"
+                          className="btn btn-secondary btn-sm admin-action-btn"
                           onClick={() => {
                             analytics.capture('report_detail_viewed', {
                               scope: 'admin',
@@ -342,23 +342,23 @@ export function AdminDashboard() {
                           }}
                           title="Lihat detail laporan"
                         >
-                          <Eye size={14} /> Detail
+                          <Eye size={13} /> Detail
                         </button>
                         <button
                           type="button"
-                          className="btn btn-danger-outline btn-sm"
+                          className="btn btn-danger-outline btn-sm admin-action-btn"
                           onClick={() => setDeleteTarget(report)}
                           title="Hapus laporan"
                         >
-                          <Trash2 size={14} /> Hapus
+                          <Trash2 size={13} /> Hapus
                         </button>
                         <button
                           type="button"
-                          className="btn btn-primary btn-sm"
+                          className="btn btn-primary btn-sm admin-action-btn"
                           onClick={() => setStatusModalReport(report)}
                           title="Ubah status laporan"
                         >
-                          <Edit size={14} /> Ubah Status
+                          <Edit size={13} /> Status
                         </button>
                       </div>
                     </td>
