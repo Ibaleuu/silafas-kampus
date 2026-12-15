@@ -2,7 +2,21 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { api } from '../services/api';
 import { useToast } from '../context/ToastContext';
-import { Building2, User, Mail, Lock, ArrowRight, Loader2 } from 'lucide-react';
+import {
+  Building2,
+  User,
+  Mail,
+  Lock,
+  Eye,
+  EyeOff,
+  ArrowRight,
+  Loader2,
+  Camera,
+  MessageSquare,
+  Activity,
+} from 'lucide-react';
+import campusPhoto from '../assets/gedung-kampus.png';
+import './Login.css';
 
 export function Register() {
   const [formData, setFormData] = useState({
@@ -11,6 +25,8 @@ export function Register() {
     password: '',
     password_confirmation: '',
   });
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
 
@@ -65,140 +81,209 @@ export function Register() {
   };
 
   return (
-    <div
-      style={{
-        minHeight: '100vh',
-        background: 'radial-gradient(circle at top right, #312e81, #0f172a 60%)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '24px 16px',
-      }}
-    >
-      <div
-        style={{
-          width: '100%',
-          maxWidth: '480px',
-          background: 'rgba(255, 255, 255, 0.96)',
-          backdropFilter: 'blur(16px)',
-          borderRadius: 'var(--radius-xl)',
-          padding: '36px 32px',
-          boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.35)',
-          border: '1px solid rgba(255, 255, 255, 0.2)',
-        }}
-      >
-        <div style={{ textAlign: 'center', marginBottom: '24px' }}>
-          <div
-            style={{
-              width: '52px',
-              height: '52px',
-              borderRadius: 'var(--radius-lg)',
-              background: 'linear-gradient(135deg, var(--primary-600), var(--primary-800))',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: 'white',
-              margin: '0 auto 14px',
-            }}
-          >
-            <Building2 size={28} />
+    <main className="auth-page">
+      <div className="auth-card">
+        <div className="auth-form-panel">
+          <div className="auth-brand-row">
+            <div className="auth-brand-icon" aria-hidden="true">
+              <Building2 size={24} />
+            </div>
+            <div>
+              <div className="auth-brand-name">SILAFAS Kampus</div>
+              <div className="auth-brand-sub">Registrasi Mahasiswa</div>
+            </div>
           </div>
-          <h1 style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--text-main)' }}>
-            Daftar Akun Mahasiswa
-          </h1>
-          <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '4px' }}>
-            Daftarkan diri Anda untuk mulai melaporkan kendala kampus
+
+          <h1 className="auth-heading">Buat Akun Mahasiswa</h1>
+          <p className="auth-lead">
+            Daftar gratis dalam hitungan detik untuk mulai mengirim laporan fasilitas &amp; keluhan kampus.
           </p>
+
+          <form onSubmit={handleSubmit} noValidate>
+            <div className="form-group">
+              <label className="form-label" htmlFor="reg-name">
+                Nama Lengkap <span className="required">*</span>
+              </label>
+              <div className="auth-input-wrap">
+                <span className="auth-input-icon" aria-hidden="true">
+                  <User size={17} />
+                </span>
+                <input
+                  id="reg-name"
+                  type="text"
+                  autoComplete="name"
+                  className={`form-control ${errors.name ? 'error' : ''}`}
+                  placeholder="Contoh: Ahmad Fauzan"
+                  value={formData.name}
+                  onChange={(e) => {
+                    setFormData({ ...formData, name: e.target.value });
+                    if (errors.name) setErrors({ ...errors, name: '' });
+                  }}
+                  disabled={loading}
+                />
+              </div>
+              {errors.name && <div className="form-error-msg">{errors.name}</div>}
+            </div>
+
+            <div className="form-group">
+              <label className="form-label" htmlFor="reg-email">
+                Alamat Email <span className="required">*</span>
+              </label>
+              <div className="auth-input-wrap">
+                <span className="auth-input-icon" aria-hidden="true">
+                  <Mail size={17} />
+                </span>
+                <input
+                  id="reg-email"
+                  type="email"
+                  autoComplete="email"
+                  className={`form-control ${errors.email ? 'error' : ''}`}
+                  placeholder="fauzan@student.kampus.ac.id"
+                  value={formData.email}
+                  onChange={(e) => {
+                    setFormData({ ...formData, email: e.target.value });
+                    if (errors.email) setErrors({ ...errors, email: '' });
+                  }}
+                  disabled={loading}
+                />
+              </div>
+              {errors.email && <div className="form-error-msg">{errors.email}</div>}
+            </div>
+
+            <div className="form-group">
+              <label className="form-label" htmlFor="reg-password">
+                Kata Sandi <span className="required">*</span>
+              </label>
+              <div className="auth-input-wrap has-toggle">
+                <span className="auth-input-icon" aria-hidden="true">
+                  <Lock size={17} />
+                </span>
+                <input
+                  id="reg-password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  className={`form-control ${errors.password ? 'error' : ''}`}
+                  placeholder="Minimal 8 karakter"
+                  value={formData.password}
+                  onChange={(e) => {
+                    setFormData({ ...formData, password: e.target.value });
+                    if (errors.password) setErrors({ ...errors, password: '' });
+                  }}
+                  disabled={loading}
+                />
+                <button
+                  type="button"
+                  className="auth-pw-toggle"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Lihat kata sandi'}
+                  tabIndex={-1}
+                >
+                  {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                </button>
+              </div>
+              {errors.password && <div className="form-error-msg">{errors.password}</div>}
+            </div>
+
+            <div className="form-group">
+              <label className="form-label" htmlFor="reg-confirm">
+                Konfirmasi Kata Sandi <span className="required">*</span>
+              </label>
+              <div className="auth-input-wrap has-toggle">
+                <span className="auth-input-icon" aria-hidden="true">
+                  <Lock size={17} />
+                </span>
+                <input
+                  id="reg-confirm"
+                  type={showConfirm ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  className={`form-control ${errors.password_confirmation ? 'error' : ''}`}
+                  placeholder="Ulangi kata sandi"
+                  value={formData.password_confirmation}
+                  onChange={(e) => {
+                    setFormData({ ...formData, password_confirmation: e.target.value });
+                    if (errors.password_confirmation) setErrors({ ...errors, password_confirmation: '' });
+                  }}
+                  disabled={loading}
+                />
+                <button
+                  type="button"
+                  className="auth-pw-toggle"
+                  onClick={() => setShowConfirm((prev) => !prev)}
+                  aria-label={showConfirm ? 'Sembunyikan konfirmasi kata sandi' : 'Lihat konfirmasi kata sandi'}
+                  tabIndex={-1}
+                >
+                  {showConfirm ? <EyeOff size={17} /> : <Eye size={17} />}
+                </button>
+              </div>
+              {errors.password_confirmation && (
+                <div className="form-error-msg">{errors.password_confirmation}</div>
+              )}
+            </div>
+
+            <button
+              type="submit"
+              className="btn btn-primary auth-submit-btn"
+              disabled={loading}
+            >
+              {loading ? (
+                <>
+                  <Loader2 size={18} className="animate-spin" /> Mendaftarkan...
+                </>
+              ) : (
+                <>
+                  Daftar Sekarang <ArrowRight size={18} />
+                </>
+              )}
+            </button>
+          </form>
+
+          <div className="auth-switch-footer">
+            Sudah punya akun?{' '}
+            <Link to="/login">Masuk ke Akun</Link>
+          </div>
         </div>
 
-        <form onSubmit={handleSubmit} noValidate>
-          <div className="form-group">
-            <label className="form-label">
-              Nama Lengkap <span className="required">*</span>
-            </label>
-            <input
-              type="text"
-              className={`form-control ${errors.name ? 'error' : ''}`}
-              placeholder="Contoh: Ahmad Fauzan"
-              value={formData.name}
-              onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-              disabled={loading}
-            />
-            {errors.name && <div className="form-error-msg">{errors.name}</div>}
+        <aside className="auth-visual-panel" aria-label="Informasi SILAFAS Kampus">
+          <img
+            src={campusPhoto}
+            alt="Gedung Kampus Universitas Persada Indonesia Y.A.I"
+            className="auth-visual-photo"
+          />
+          <div className="auth-visual-scrim" aria-hidden="true" />
+
+          <div className="auth-visual-top">
+            <span className="auth-live-pill">
+              <span className="auth-live-dot" />
+              Pendaftaran Terbuka
+            </span>
+            <span className="auth-campus-tag">UPI Y.A.I</span>
           </div>
 
-          <div className="form-group">
-            <label className="form-label">
-              Alamat Email Kampus <span className="required">*</span>
-            </label>
-            <input
-              type="email"
-              className={`form-control ${errors.email ? 'error' : ''}`}
-              placeholder="fauzan@student.kampus.ac.id"
-              value={formData.email}
-              onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-              disabled={loading}
-            />
-            {errors.email && <div className="form-error-msg">{errors.email}</div>}
+          <div className="auth-visual-bottom">
+            <h2 className="auth-visual-title">
+              Suara Mahasiswa, Fasilitas Lebih Terjaga
+            </h2>
+            <p className="auth-visual-desc">
+              Setiap laporan tercatat rapi dengan riwayat status transparan dari Diajukan, Diverifikasi, Diproses, hingga Selesai.
+            </p>
+
+            <div className="auth-feature-pills">
+              <div className="auth-feature-chip">
+                <Camera size={16} aria-hidden="true" />
+                <span>Unggah Foto Bukti</span>
+              </div>
+              <div className="auth-feature-chip">
+                <MessageSquare size={16} aria-hidden="true" />
+                <span>Keluhan Terarah</span>
+              </div>
+              <div className="auth-feature-chip">
+                <Activity size={16} aria-hidden="true" />
+                <span>Status Real-Time</span>
+              </div>
+            </div>
           </div>
-
-          <div className="form-group">
-            <label className="form-label">
-              Kata Sandi <span className="required">*</span>
-            </label>
-            <input
-              type="password"
-              className={`form-control ${errors.password ? 'error' : ''}`}
-              placeholder="Minimal 8 karakter"
-              value={formData.password}
-              onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-              disabled={loading}
-            />
-            {errors.password && <div className="form-error-msg">{errors.password}</div>}
-          </div>
-
-          <div className="form-group">
-            <label className="form-label">
-              Konfirmasi Kata Sandi <span className="required">*</span>
-            </label>
-            <input
-              type="password"
-              className={`form-control ${errors.password_confirmation ? 'error' : ''}`}
-              placeholder="Ulangi kata sandi"
-              value={formData.password_confirmation}
-              onChange={(e) => setFormData({ ...formData, password_confirmation: e.target.value })}
-              disabled={loading}
-            />
-            {errors.password_confirmation && (
-              <div className="form-error-msg">{errors.password_confirmation}</div>
-            )}
-          </div>
-
-          <button
-            type="submit"
-            className="btn btn-primary btn-lg"
-            style={{ width: '100%', marginTop: '8px' }}
-            disabled={loading}
-          >
-            {loading ? (
-              <>
-                <Loader2 size={18} className="animate-spin" /> Mendaftarkan...
-              </>
-            ) : (
-              <>
-                Daftar Sekarang <ArrowRight size={18} />
-              </>
-            )}
-          </button>
-        </form>
-
-        <div style={{ textAlign: 'center', marginTop: '20px', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-          Sudah punya akun?{' '}
-          <Link to="/login" style={{ color: 'var(--primary-600)', fontWeight: 600 }}>
-            Masuk ke Akun
-          </Link>
-        </div>
+        </aside>
       </div>
-    </div>
+    </main>
   );
 }
