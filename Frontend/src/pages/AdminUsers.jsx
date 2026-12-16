@@ -12,6 +12,8 @@ import {
   AlertTriangle,
   X,
   Loader2,
+  UserPlus,
+  ArrowLeftRight,
 } from 'lucide-react';
 
 export function AdminUsers() {
@@ -20,6 +22,12 @@ export function AdminUsers() {
   const [searchQuery, setSearchQuery] = useState('');
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [updatingRoleId, setUpdatingRoleId] = useState(null);
+
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [newUser, setNewUser] = useState({ name: '', email: '', password: '', role: 'admin' });
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState('');
 
   const { user: currentUser } = useAuth();
   const { showToast } = useToast();
@@ -38,6 +46,50 @@ export function AdminUsers() {
   useEffect(() => {
     fetchUsers();
   }, [fetchUsers]);
+
+  const handleCreateUser = async (e) => {
+    e.preventDefault();
+    setCreateError('');
+    if (!newUser.name.trim() || !newUser.email.trim()) {
+      setCreateError('Nama dan email wajib diisi.');
+      return;
+    }
+    if (newUser.password.length < 8) {
+      setCreateError('Kata sandi minimal 8 karakter.');
+      return;
+    }
+    setCreating(true);
+    try {
+      const res = await api.createAdminUser({
+        name: newUser.name.trim(),
+        email: newUser.email.trim(),
+        password: newUser.password,
+        role: newUser.role,
+      });
+      setUsers((prev) => [res.data, ...prev]);
+      showToast(res.message || 'Akun berhasil ditambahkan.', 'success');
+      setShowCreateModal(false);
+      setNewUser({ name: '', email: '', password: '', role: 'admin' });
+    } catch (err) {
+      setCreateError(err.message || 'Gagal membuat akun baru.');
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const handleToggleRole = async (account) => {
+    const nextRole = account.role === 'admin' ? 'mahasiswa' : 'admin';
+    setUpdatingRoleId(account.id);
+    try {
+      const res = await api.updateAdminUserRole(account.id, nextRole);
+      setUsers((prev) => prev.map((u) => (u.id === account.id ? { ...u, role: res.data.role } : u)));
+      showToast(res.message || 'Peran akun berhasil diubah.', 'success');
+    } catch (err) {
+      showToast(err.message || 'Gagal mengubah peran akun.', 'error');
+    } finally {
+      setUpdatingRoleId(null);
+    }
+  };
 
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
@@ -81,8 +133,22 @@ export function AdminUsers() {
           <span className="admin-kicker">Administrasi Kampus</span>
           <h1 className="admin-page-title">Pengguna</h1>
           <p className="admin-page-subtitle">
-            Kelola akun mahasiswa dan pantau aktivitas akses sistem.
+            Kelola akun mahasiswa &amp; petugas admin, tambah admin baru, atau ubah peran pengguna.
           </p>
+        </div>
+
+        <div className="admin-head-actions">
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => {
+              setCreateError('');
+              setShowCreateModal(true);
+            }}
+          >
+            <UserPlus size={15} />
+            <span>Tambah Akun</span>
+          </button>
         </div>
       </div>
 
@@ -165,10 +231,11 @@ export function AdminUsers() {
                 filteredUsers.map((account) => {
                   const isSelf = account.id === currentUser?.id;
                   const isAdminRole = account.role === 'admin';
+                  const isUpdating = updatingRoleId === account.id;
                   return (
                     <tr key={account.id}>
                       <td>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: '200px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: '190px' }}>
                           <div
                             style={{
                               width: '34px',
@@ -215,14 +282,30 @@ export function AdminUsers() {
                         {isSelf ? (
                           <span className="self-account-tag">Akun Aktif</span>
                         ) : (
-                          <button
-                            type="button"
-                            className="btn btn-danger-outline btn-sm"
-                            onClick={() => setDeleteTarget(account)}
-                            title="Hapus akun pengguna"
-                          >
-                            <Trash2 size={14} /> Hapus
-                          </button>
+                          <div className="admin-row-actions">
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm admin-action-btn"
+                              disabled={isUpdating}
+                              onClick={() => handleToggleRole(account)}
+                              title={`Ubah peran menjadi ${isAdminRole ? 'Mahasiswa' : 'Admin'}`}
+                            >
+                              {isUpdating ? (
+                                <Loader2 size={13} className="animate-spin" />
+                              ) : (
+                                <ArrowLeftRight size={13} />
+                              )}
+                              {isAdminRole ? 'Jadikan Mahasiswa' : 'Jadikan Admin'}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-danger-outline btn-sm admin-action-btn"
+                              onClick={() => setDeleteTarget(account)}
+                              title="Hapus akun pengguna"
+                            >
+                              <Trash2 size={13} /> Hapus
+                            </button>
+                          </div>
                         )}
                       </td>
                     </tr>
@@ -233,6 +316,96 @@ export function AdminUsers() {
           </table>
         </div>
       </div>
+
+      {/* Create User Modal */}
+      {showCreateModal && (
+        <div className="modal-backdrop" onClick={() => !creating && setShowCreateModal(false)}>
+          <div className="modal-content" style={{ maxWidth: '480px' }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3 className="modal-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <UserPlus size={20} color="var(--primary-600)" /> Tambah Akun Baru
+              </h3>
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() => setShowCreateModal(false)}
+                disabled={creating}
+                aria-label="Tutup dialog"
+              >
+                <X size={20} />
+              </button>
+            </div>
+            <form onSubmit={handleCreateUser}>
+              <div className="modal-body">
+                <div className="form-group">
+                  <label className="form-label" htmlFor="new-user-name">Nama Lengkap <span className="required">*</span></label>
+                  <input
+                    id="new-user-name"
+                    type="text"
+                    className="form-control"
+                    placeholder="Contoh: Petugas Sarpras"
+                    value={newUser.name}
+                    onChange={(e) => setNewUser({ ...newUser, name: e.target.value })}
+                    disabled={creating}
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label" htmlFor="new-user-email">Alamat Email <span className="required">*</span></label>
+                  <input
+                    id="new-user-email"
+                    type="email"
+                    className="form-control"
+                    placeholder="petugas@silafas.ac.id"
+                    value={newUser.email}
+                    onChange={(e) => setNewUser({ ...newUser, email: e.target.value })}
+                    disabled={creating}
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label" htmlFor="new-user-pw">Kata Sandi <span className="required">*</span></label>
+                  <input
+                    id="new-user-pw"
+                    type="password"
+                    className="form-control"
+                    placeholder="Minimal 8 karakter"
+                    value={newUser.password}
+                    onChange={(e) => setNewUser({ ...newUser, password: e.target.value })}
+                    disabled={creating}
+                  />
+                </div>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label" htmlFor="new-user-role">Peran Akun</label>
+                  <select
+                    id="new-user-role"
+                    className="form-control"
+                    value={newUser.role}
+                    onChange={(e) => setNewUser({ ...newUser, role: e.target.value })}
+                    disabled={creating}
+                  >
+                    <option value="admin">Admin (Petugas Kampus)</option>
+                    <option value="mahasiswa">Mahasiswa</option>
+                  </select>
+                </div>
+                {createError && <p className="form-error-msg" style={{ marginTop: '10px' }}>{createError}</p>}
+              </div>
+              <div className="modal-footer">
+                <button type="button" className="btn btn-secondary" onClick={() => setShowCreateModal(false)} disabled={creating}>
+                  Batal
+                </button>
+                <button type="submit" className="btn btn-primary" disabled={creating}>
+                  {creating ? (
+                    <>
+                      <Loader2 size={15} className="animate-spin" /> Menyimpan...
+                    </>
+                  ) : (
+                    'Buat Akun'
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Delete User Confirmation Modal */}
       {deleteTarget && (

@@ -14,6 +14,7 @@ import { CreateReport } from './pages/CreateReport';
 import { AdminOverview } from './pages/AdminOverview';
 import { AdminDashboard } from './pages/AdminDashboard';
 import { AdminUsers } from './pages/AdminUsers';
+import { Profile } from './pages/Profile';
 import { NotFound } from './pages/NotFound';
 
 function DashboardLayout({ children, title }) {
@@ -120,6 +121,18 @@ export function App() {
                 element={
                   <DashboardLayout title="Pengguna">
                     <AdminUsers />
+                  </DashboardLayout>
+                }
+              />
+            </Route>
+
+            {/* Shared Profile & Password Route */}
+            <Route element={<ProtectedRoute allowedRoles={['mahasiswa', 'admin']} />}>
+              <Route
+                path="/profile"
+                element={
+                  <DashboardLayout title="Profil & Keamanan">
+                    <Profile />
                   </DashboardLayout>
                 }
               />

@@ -4,6 +4,7 @@ import { api } from '../services/api';
 import { analytics } from '../services/analytics';
 import { COMPLAINT_CATEGORIES, DEFAULT_URGENCY, REPORT_TYPES } from '../services/reportLabels';
 import { UrgencyField } from '../components/reports/ReportUrgency';
+import { preparePhotoUpload, formatFileSize } from '../utils/imageCompress';
 import { useToast } from '../context/ToastContext';
 import {
   UploadCloud,
@@ -108,30 +109,29 @@ export function CreateReport() {
     });
   };
 
-  const handleFile = (file) => {
+  const handleFile = async (file) => {
     if (!file || loading) return;
 
-    // Check file type
-    if (!['image/jpeg', 'image/png', 'image/jpg'].includes(file.type)) {
-      setErrors((prev) => ({ ...prev, photo: 'File harus berformat JPG, JPEG, atau PNG.' }));
-      analytics.capture('report_photo_rejected', { reason: 'invalid_mime_type' });
-      return;
+    try {
+      const result = await preparePhotoUpload(file);
+      setFormData((prev) => ({ ...prev, photo: result.file }));
+      setPreview(URL.createObjectURL(result.file));
+      setErrors((prev) => ({ ...prev, photo: '' }));
+      if (result.compressed) {
+        showToast(
+          `Foto ${formatFileSize(result.originalSize)} otomatis dikompres menjadi ${formatFileSize(result.finalSize)}.`,
+          'info'
+        );
+      }
+      analytics.capture('report_photo_selected', {
+        file_type: result.file.type,
+        size_bucket: result.file.size < 500 * 1024 ? 'under_500kb' : '500kb_to_2mb',
+        compressed: result.compressed,
+      });
+    } catch (err) {
+      setErrors((prev) => ({ ...prev, photo: err.message || 'Foto tidak valid.' }));
+      analytics.capture('report_photo_rejected', { reason: 'validation_failed' });
     }
-
-    // Check size (2MB max)
-    if (file.size > 2 * 1024 * 1024) {
-      setErrors((prev) => ({ ...prev, photo: 'Ukuran foto maksimal 2MB.' }));
-      analytics.capture('report_photo_rejected', { reason: 'exceeds_2mb' });
-      return;
-    }
-
-    setFormData((prev) => ({ ...prev, photo: file }));
-    setPreview(URL.createObjectURL(file));
-    setErrors((prev) => ({ ...prev, photo: '' }));
-    analytics.capture('report_photo_selected', {
-      file_type: file.type,
-      size_bucket: file.size < 500 * 1024 ? 'under_500kb' : '500kb_to_2mb',
-    });
   };
 
   const handleDrag = (e) => {

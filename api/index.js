@@ -7,7 +7,9 @@ const { Pool } = pg;
 
 const STATUSES = ['Diajukan', 'Diverifikasi', 'Diproses', 'Selesai'];
 const URGENCIES = ['Rendah', 'Sedang', 'Tinggi'];
-const ALLOWED_PHOTO_MIMES = new Set(['image/jpeg', 'image/jpg', 'image/png']);
+const RATINGS = ['puas', 'belum_tuntas'];
+const ROLES = ['mahasiswa', 'admin'];
+const ALLOWED_PHOTO_MIMES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024; // 2 MB
 
 let pool;
@@ -74,13 +76,25 @@ async function ensureDatabaseReady() {
           photo_url VARCHAR(255) NULL,
           photo_mime VARCHAR(100) NULL,
           photo_data TEXT NULL,
+          resolution_photo_mime VARCHAR(100) NULL,
+          resolution_photo_data TEXT NULL,
           status VARCHAR(50) NOT NULL DEFAULT 'Diajukan',
           admin_note TEXT NULL,
+          admin_updated_at TIMESTAMP NULL,
           urgency VARCHAR(10) NOT NULL DEFAULT 'Sedang',
+          student_rating VARCHAR(20) NULL,
+          student_feedback TEXT NULL,
           created_at TIMESTAMP NOT NULL DEFAULT NOW(),
           updated_at TIMESTAMP NOT NULL DEFAULT NOW()
         );
       `);
+
+      // Idempotent upgrades for existing databases
+      await db.query(`ALTER TABLE reports ADD COLUMN IF NOT EXISTS resolution_photo_mime VARCHAR(100) NULL;`);
+      await db.query(`ALTER TABLE reports ADD COLUMN IF NOT EXISTS resolution_photo_data TEXT NULL;`);
+      await db.query(`ALTER TABLE reports ADD COLUMN IF NOT EXISTS admin_updated_at TIMESTAMP NULL;`);
+      await db.query(`ALTER TABLE reports ADD COLUMN IF NOT EXISTS student_rating VARCHAR(20) NULL;`);
+      await db.query(`ALTER TABLE reports ADD COLUMN IF NOT EXISTS student_feedback TEXT NULL;`);
 
       // Seed production admin account (no demo student account)
       const adminEmail = (process.env.ADMIN_EMAIL || 'admin@silafas.ac.id').trim().toLowerCase();
@@ -123,9 +137,27 @@ function getOrigin(req) {
   return host ? `${proto}://${host}` : '';
 }
 
+const REPORT_SELECT_COLS = `
+  id, user_id, type, category, gedung, lantai, ruangan, description,
+  (photo_data IS NOT NULL) AS has_photo,
+  (resolution_photo_data IS NOT NULL) AS has_resolution_photo,
+  status, admin_note, admin_updated_at, urgency, student_rating, student_feedback,
+  created_at, updated_at
+`;
+
+const REPORT_JOIN_COLS = `
+  r.id, r.user_id, r.type, r.category, r.gedung, r.lantai, r.ruangan, r.description,
+  (r.photo_data IS NOT NULL) AS has_photo,
+  (r.resolution_photo_data IS NOT NULL) AS has_resolution_photo,
+  r.status, r.admin_note, r.admin_updated_at, r.urgency, r.student_rating, r.student_feedback,
+  r.created_at, r.updated_at,
+  u.name AS user_name, u.email AS user_email
+`;
+
 function formatReport(row, origin, includeUser = false) {
   const hasPhoto = Boolean(row.has_photo ?? row.photo_data);
-  const photoUrl = hasPhoto ? `${origin}/api/reports/${row.id}/photo` : null;
+  const hasResolutionPhoto = Boolean(row.has_resolution_photo ?? row.resolution_photo_data);
+  const ts = row.updated_at ? new Date(row.updated_at).getTime() : '';
 
   const formatted = {
     id: Number(row.id),
@@ -136,10 +168,16 @@ function formatReport(row, origin, includeUser = false) {
     lantai: row.lantai,
     ruangan: row.ruangan,
     description: row.description,
-    photo_url: photoUrl,
+    photo_url: hasPhoto ? `${origin}/api/reports/${row.id}/photo${ts ? `?v=${ts}` : ''}` : null,
+    resolution_photo_url: hasResolutionPhoto
+      ? `${origin}/api/reports/${row.id}/resolution-photo${ts ? `?v=${ts}` : ''}`
+      : null,
     status: row.status,
     admin_note: row.admin_note,
+    admin_updated_at: row.admin_updated_at,
     urgency: row.urgency,
+    student_rating: row.student_rating || null,
+    student_feedback: row.student_feedback || null,
     created_at: row.created_at,
     updated_at: row.updated_at,
   };
@@ -177,17 +215,17 @@ async function readJsonBody(req) {
   }
 }
 
-function readMultipartBody(req) {
+function readMultipartBody(req, acceptedFileFields = ['photo']) {
+  const allowedFields = new Set(acceptedFileFields);
   return new Promise((resolve, reject) => {
     const fields = {};
-    let photo = null;
-    let photoTooLarge = false;
+    const files = {};
 
     const busboy = Busboy({
       headers: req.headers,
       limits: {
         fileSize: MAX_PHOTO_BYTES + 1,
-        files: 1,
+        files: 2,
       },
     });
 
@@ -196,38 +234,39 @@ function readMultipartBody(req) {
     });
 
     busboy.on('file', (name, file, info) => {
-      if (name !== 'photo') {
+      if (!allowedFields.has(name)) {
         file.resume();
         return;
       }
       const chunks = [];
       let total = 0;
+      let tooLarge = false;
 
       file.on('data', (chunk) => {
         total += chunk.length;
         if (total <= MAX_PHOTO_BYTES) {
           chunks.push(chunk);
         } else {
-          photoTooLarge = true;
+          tooLarge = true;
         }
       });
 
       file.on('limit', () => {
-        photoTooLarge = true;
+        tooLarge = true;
       });
 
       file.on('end', () => {
-        photo = {
+        files[name] = {
           filename: info.filename,
           mimeType: info.mimeType,
           buffer: Buffer.concat(chunks),
-          tooLarge: photoTooLarge,
+          tooLarge,
         };
       });
     });
 
     busboy.on('error', reject);
-    busboy.on('finish', () => resolve({ fields, photo }));
+    busboy.on('finish', () => resolve({ fields, files, photo: files.photo || null }));
 
     if (Buffer.isBuffer(req.body)) {
       busboy.end(req.body);
@@ -414,7 +453,7 @@ export default async function handler(req, res) {
       });
     }
 
-    // 3. Public report photo endpoint
+    // 3a. Public report photo endpoint (Before)
     const photoMatch = path.match(/^\/api\/reports\/(\d+)\/photo$/);
     if (photoMatch && method === 'GET') {
       const reportId = Number(photoMatch[1]);
@@ -429,7 +468,27 @@ export default async function handler(req, res) {
       const buf = Buffer.from(base64, 'base64');
       res.statusCode = 200;
       res.setHeader('Content-Type', mime || 'image/jpeg');
-      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.end(buf);
+      return;
+    }
+
+    // 3b. Public resolution photo endpoint (After / Bukti Perbaikan Admin)
+    const resPhotoMatch = path.match(/^\/api\/reports\/(\d+)\/resolution-photo$/);
+    if (resPhotoMatch && method === 'GET') {
+      const reportId = Number(resPhotoMatch[1]);
+      const result = await db.query(
+        'SELECT resolution_photo_mime, resolution_photo_data FROM reports WHERE id = $1 LIMIT 1',
+        [reportId]
+      );
+      if (result.rows.length === 0 || !result.rows[0].resolution_photo_data) {
+        return sendJson(res, 404, { message: 'Foto bukti perbaikan tidak ditemukan.' });
+      }
+      const { resolution_photo_mime: mime, resolution_photo_data: base64 } = result.rows[0];
+      const buf = Buffer.from(base64, 'base64');
+      res.statusCode = 200;
+      res.setHeader('Content-Type', mime || 'image/jpeg');
+      res.setHeader('Cache-Control', 'public, max-age=3600');
       res.end(buf);
       return;
     }
@@ -445,11 +504,64 @@ export default async function handler(req, res) {
       return sendJson(res, 200, currentUser);
     }
 
+    // 4b. Update own profile name
+    if (path === '/api/user/profile' && method === 'PATCH') {
+      const body = await readJsonBody(req);
+      const name = String(body.name || '').trim();
+      if (!name || name.length > 255) {
+        return sendJson(res, 422, {
+          message: 'Nama lengkap wajib diisi (maksimal 255 karakter).',
+          errors: { name: ['Nama lengkap wajib diisi.'] },
+        });
+      }
+
+      const updated = await db.query(
+        `UPDATE users SET name = $1, updated_at = NOW() WHERE id = $2
+         RETURNING id, name, email, role`,
+        [name, currentUser.id]
+      );
+      const user = updated.rows[0];
+      return sendJson(res, 200, {
+        message: 'Profil berhasil diperbarui.',
+        user: {
+          id: Number(user.id),
+          name: user.name,
+          email: user.email,
+          role: user.role,
+        },
+      });
+    }
+
+    // 4c. Change own password
+    if (path === '/api/user/password' && method === 'PATCH') {
+      const body = await readJsonBody(req);
+      const currentPassword = String(body.current_password || '');
+      const newPassword = String(body.password || '');
+
+      if (!currentPassword) {
+        return sendJson(res, 422, { message: 'Kata sandi saat ini wajib diisi.' });
+      }
+      if (!newPassword || newPassword.length < 8) {
+        return sendJson(res, 422, { message: 'Kata sandi baru minimal 8 karakter.' });
+      }
+
+      const row = await db.query('SELECT password FROM users WHERE id = $1 LIMIT 1', [currentUser.id]);
+      const storedHash = row.rows[0]?.password || '';
+      const normalizedHash = storedHash.startsWith('$2y$') ? `$2b$${storedHash.slice(4)}` : storedHash;
+      const matches = await bcrypt.compare(currentPassword, normalizedHash);
+      if (!matches) {
+        return sendJson(res, 422, { message: 'Kata sandi saat ini tidak sesuai.' });
+      }
+
+      const nextHash = await bcrypt.hash(newPassword, 10);
+      await db.query('UPDATE users SET password = $1, updated_at = NOW() WHERE id = $2', [nextHash, currentUser.id]);
+      return sendJson(res, 200, { message: 'Kata sandi berhasil diperbarui.' });
+    }
+
     // 5. Student: List my reports
     if (path === '/api/reports/my-reports' && method === 'GET') {
       const result = await db.query(
-        `SELECT id, user_id, type, category, gedung, lantai, ruangan, description,
-                (photo_data IS NOT NULL) AS has_photo, status, admin_note, urgency, created_at, updated_at
+        `SELECT ${REPORT_SELECT_COLS}
          FROM reports
          WHERE user_id = $1
          ORDER BY created_at DESC, id DESC`,
@@ -468,7 +580,7 @@ export default async function handler(req, res) {
       let photo = null;
 
       if (contentType.includes('multipart/form-data')) {
-        const parsed = await readMultipartBody(req);
+        const parsed = await readMultipartBody(req, ['photo']);
         fields = parsed.fields;
         photo = parsed.photo;
       } else {
@@ -499,7 +611,7 @@ export default async function handler(req, res) {
         } else if (photo.tooLarge) {
           errors.photo = ['Ukuran foto maksimal 2 MB.'];
         } else if (!ALLOWED_PHOTO_MIMES.has(photo.mimeType)) {
-          errors.photo = ['Format foto harus JPG, JPEG, atau PNG.'];
+          errors.photo = ['Format foto harus JPG, JPEG, PNG, atau WEBP.'];
         }
       } else if (photo && photo.buffer && photo.buffer.length > 0) {
         errors.photo = ['Formulir keluhan mahasiswa tidak menerima unggahan foto.'];
@@ -515,8 +627,7 @@ export default async function handler(req, res) {
       const inserted = await db.query(
         `INSERT INTO reports (user_id, type, category, gedung, lantai, ruangan, description, photo_mime, photo_data, status, urgency, created_at, updated_at)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'Diajukan', $10, NOW(), NOW())
-         RETURNING id, user_id, type, category, gedung, lantai, ruangan, description,
-                   (photo_data IS NOT NULL) AS has_photo, status, admin_note, urgency, created_at, updated_at`,
+         RETURNING ${REPORT_SELECT_COLS}`,
         [
           currentUser.id,
           type,
@@ -537,14 +648,53 @@ export default async function handler(req, res) {
       });
     }
 
-    // 7. Student: Edit or cancel own pending complaint
+    // 7. Student: Submit rating / feedback once status === 'Selesai'
+    const feedbackMatch = path.match(/^\/api\/reports\/(\d+)\/feedback$/);
+    if (feedbackMatch && method === 'PATCH') {
+      const reportId = Number(feedbackMatch[1]);
+      const found = await db.query('SELECT id, user_id, status FROM reports WHERE id = $1 LIMIT 1', [reportId]);
+      if (found.rows.length === 0) {
+        return sendJson(res, 404, { message: 'Laporan tidak ditemukan.' });
+      }
+      const report = found.rows[0];
+      if (currentUser.role !== 'mahasiswa' || Number(report.user_id) !== currentUser.id) {
+        return sendJson(res, 403, { message: 'Anda hanya dapat memberi penilaian pada laporan sendiri.' });
+      }
+      if (report.status !== 'Selesai') {
+        return sendJson(res, 422, { message: 'Penilaian hanya tersedia setelah laporan berstatus Selesai.' });
+      }
+
+      const body = await readJsonBody(req);
+      const rating = String(body.rating || '').trim();
+      const feedback = body.feedback !== undefined && body.feedback !== null ? String(body.feedback).trim() : null;
+
+      if (!RATINGS.includes(rating)) {
+        return sendJson(res, 422, { message: 'Pilihan penilaian tidak valid (pilih Puas atau Belum Tuntas).' });
+      }
+      if (feedback && feedback.length > 1000) {
+        return sendJson(res, 422, { message: 'Umpan balik maksimal 1.000 karakter.' });
+      }
+
+      const updated = await db.query(
+        `UPDATE reports
+         SET student_rating = $1, student_feedback = $2, updated_at = NOW()
+         WHERE id = $3
+         RETURNING ${REPORT_SELECT_COLS}`,
+        [rating, feedback || null, reportId]
+      );
+
+      return sendJson(res, 200, {
+        message: 'Terima kasih! Penilaian Anda berhasil disimpan.',
+        data: formatReport(updated.rows[0], origin),
+      });
+    }
+
+    // 8. Student: Edit or cancel own pending report (BOTH facility AND complaint while status === 'Diajukan')
     const reportMatch = path.match(/^\/api\/reports\/(\d+)$/);
-    if (reportMatch && (method === 'PATCH' || method === 'DELETE')) {
+    if (reportMatch && (method === 'PATCH' || method === 'POST' || method === 'DELETE')) {
       const reportId = Number(reportMatch[1]);
       const found = await db.query(
-        `SELECT id, user_id, type, category, gedung, lantai, ruangan, description,
-                (photo_data IS NOT NULL) AS has_photo, status, admin_note, urgency, created_at, updated_at
-         FROM reports WHERE id = $1 LIMIT 1`,
+        `SELECT ${REPORT_SELECT_COLS} FROM reports WHERE id = $1 LIMIT 1`,
         [reportId]
       );
       if (found.rows.length === 0) {
@@ -552,44 +702,91 @@ export default async function handler(req, res) {
       }
       const report = found.rows[0];
       if (currentUser.role !== 'mahasiswa' || Number(report.user_id) !== currentUser.id) {
-        return sendJson(res, 403, { message: 'Anda hanya dapat mengelola keluhan sendiri.' });
+        return sendJson(res, 403, { message: 'Anda hanya dapat mengelola laporan sendiri.' });
       }
-      if (report.type !== 'complaint' || report.status !== 'Diajukan') {
+      if (report.status !== 'Diajukan') {
         return sendJson(res, 422, {
-          message: 'Hanya keluhan yang masih menunggu verifikasi yang dapat diubah atau dibatalkan.',
+          message: 'Hanya laporan yang masih menunggu verifikasi yang dapat diubah atau dibatalkan.',
         });
       }
 
       if (method === 'DELETE') {
         await db.query('DELETE FROM reports WHERE id = $1', [reportId]);
-        return sendJson(res, 200, { message: 'Keluhan berhasil dibatalkan.' });
+        return sendJson(res, 200, {
+          message: report.type === 'complaint' ? 'Keluhan berhasil dibatalkan.' : 'Laporan fasilitas berhasil dibatalkan.',
+        });
       }
 
-      const body = await readJsonBody(req);
-      const nextCategory = body.category !== undefined ? String(body.category).trim() : report.category;
-      const nextDescription = body.description !== undefined ? String(body.description).trim() : report.description;
-      const nextUrgency = body.urgency !== undefined ? String(body.urgency).trim() : report.urgency;
+      const contentType = req.headers['content-type'] || '';
+      let fields = {};
+      let photo = null;
+      if (contentType.includes('multipart/form-data')) {
+        const parsed = await readMultipartBody(req, ['photo']);
+        fields = parsed.fields;
+        photo = parsed.photo;
+      } else {
+        fields = await readJsonBody(req);
+      }
+
+      const nextCategory = fields.category !== undefined ? String(fields.category).trim() : report.category;
+      const nextDescription = fields.description !== undefined ? String(fields.description).trim() : report.description;
+      const nextUrgency = fields.urgency !== undefined ? String(fields.urgency).trim() : report.urgency;
+      const nextGedung = fields.gedung !== undefined ? String(fields.gedung).trim() : report.gedung;
+      const nextLantai = fields.lantai !== undefined ? String(fields.lantai).trim() : report.lantai;
+      const nextRuangan = fields.ruangan !== undefined ? String(fields.ruangan).trim() : report.ruangan;
 
       if (!nextCategory || !nextDescription || !URGENCIES.includes(nextUrgency)) {
-        return sendJson(res, 422, { message: 'Perubahan keluhan tidak valid.' });
+        return sendJson(res, 422, { message: 'Perubahan laporan tidak valid.' });
       }
 
-      const updated = await db.query(
-        `UPDATE reports
-         SET category = $1, description = $2, urgency = $3, updated_at = NOW()
-         WHERE id = $4
-         RETURNING id, user_id, type, category, gedung, lantai, ruangan, description,
-                   (photo_data IS NOT NULL) AS has_photo, status, admin_note, urgency, created_at, updated_at`,
-        [nextCategory, nextDescription, nextUrgency, reportId]
-      );
+      if (report.type === 'facility') {
+        if (!nextGedung || !nextLantai || !nextRuangan) {
+          return sendJson(res, 422, { message: 'Gedung, lantai, dan ruangan wajib diisi.' });
+        }
+        if (photo && photo.buffer && photo.buffer.length > 0) {
+          if (photo.tooLarge) {
+            return sendJson(res, 422, { message: 'Ukuran foto maksimal 2 MB.' });
+          }
+          if (!ALLOWED_PHOTO_MIMES.has(photo.mimeType)) {
+            return sendJson(res, 422, { message: 'Format foto harus JPG, JPEG, PNG, atau WEBP.' });
+          }
+        }
+      }
+
+      const updatePhoto = report.type === 'facility' && photo && photo.buffer && photo.buffer.length > 0;
+      const updated = updatePhoto
+        ? await db.query(
+            `UPDATE reports
+             SET category = $1, gedung = $2, lantai = $3, ruangan = $4, description = $5,
+                 photo_mime = $6, photo_data = $7, updated_at = NOW()
+             WHERE id = $8
+             RETURNING ${REPORT_SELECT_COLS}`,
+            [nextCategory, nextGedung, nextLantai, nextRuangan, nextDescription, photo.mimeType, photo.buffer.toString('base64'), reportId]
+          )
+        : await db.query(
+            `UPDATE reports
+             SET category = $1, gedung = $2, lantai = $3, ruangan = $4, description = $5,
+                 urgency = $6, updated_at = NOW()
+             WHERE id = $7
+             RETURNING ${REPORT_SELECT_COLS}`,
+            [
+              nextCategory,
+              report.type === 'facility' ? nextGedung : null,
+              report.type === 'facility' ? nextLantai : null,
+              report.type === 'facility' ? nextRuangan : null,
+              nextDescription,
+              nextUrgency,
+              reportId,
+            ]
+          );
 
       return sendJson(res, 200, {
-        message: 'Keluhan berhasil diperbarui.',
+        message: report.type === 'complaint' ? 'Keluhan berhasil diperbarui.' : 'Laporan fasilitas berhasil diperbarui.',
         data: formatReport(updated.rows[0], origin),
       });
     }
 
-    // 8. Admin check
+    // 9. Admin check
     if (path === '/api/admin/check' && method === 'GET') {
       if (currentUser.role !== 'admin') {
         return sendJson(res, 403, { message: 'Akses khusus admin.' });
@@ -597,7 +794,7 @@ export default async function handler(req, res) {
       return sendJson(res, 200, { message: 'Akses admin berhasil.' });
     }
 
-    // 9. Admin: Get all reports
+    // 10. Admin: Get all reports
     if (path === '/api/admin/reports' && method === 'GET') {
       if (currentUser.role !== 'admin') {
         return sendJson(res, 403, { message: 'Akses khusus admin.' });
@@ -622,9 +819,7 @@ export default async function handler(req, res) {
 
       const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
       const result = await db.query(
-        `SELECT r.id, r.user_id, r.type, r.category, r.gedung, r.lantai, r.ruangan, r.description,
-                (r.photo_data IS NOT NULL) AS has_photo, r.status, r.admin_note, r.urgency, r.created_at, r.updated_at,
-                u.name AS user_name, u.email AS user_email
+        `SELECT ${REPORT_JOIN_COLS}
          FROM reports r
          LEFT JOIN users u ON u.id = r.user_id
          ${whereClause}
@@ -638,19 +833,31 @@ export default async function handler(req, res) {
       });
     }
 
-    // 10. Admin: Update report status / admin_note
+    // 11. Admin: Update report status, admin_note, and optional resolution_photo (After)
     const adminStatusMatch = path.match(/^\/api\/admin\/reports\/(\d+)\/status$/);
-    if (adminStatusMatch && method === 'PATCH') {
+    if (adminStatusMatch && (method === 'PATCH' || method === 'POST')) {
       if (currentUser.role !== 'admin') {
         return sendJson(res, 403, { message: 'Akses khusus admin.' });
       }
       const reportId = Number(adminStatusMatch[1]);
-      const body = await readJsonBody(req);
+      const contentType = req.headers['content-type'] || '';
+      let body = {};
+      let resolutionPhoto = null;
 
-      const hasStatus = Object.hasOwn(body, 'status') && body.status !== undefined;
+      if (contentType.includes('multipart/form-data')) {
+        const parsed = await readMultipartBody(req, ['resolution_photo']);
+        body = parsed.fields;
+        resolutionPhoto = parsed.files.resolution_photo || null;
+      } else {
+        body = await readJsonBody(req);
+      }
+
+      const hasStatus = Object.hasOwn(body, 'status') && body.status !== undefined && body.status !== '';
       const hasNote = Object.hasOwn(body, 'admin_note');
+      const hasResolutionPhoto = Boolean(resolutionPhoto && resolutionPhoto.buffer && resolutionPhoto.buffer.length > 0);
+      const removeResolutionPhoto = body.remove_resolution_photo === 'true' || body.remove_resolution_photo === true;
 
-      if (!hasStatus && !hasNote) {
+      if (!hasStatus && !hasNote && !hasResolutionPhoto && !removeResolutionPhoto) {
         return sendJson(res, 422, { message: 'Perubahan laporan tidak valid.' });
       }
       if (hasStatus && !STATUSES.includes(body.status)) {
@@ -662,24 +869,46 @@ export default async function handler(req, res) {
       if (hasNote && typeof body.admin_note === 'string' && body.admin_note.length > 2000) {
         return sendJson(res, 422, { message: 'Keterangan admin maksimal 2.000 karakter.' });
       }
+      if (hasResolutionPhoto) {
+        if (resolutionPhoto.tooLarge) {
+          return sendJson(res, 422, { message: 'Ukuran foto bukti perbaikan maksimal 2 MB.' });
+        }
+        if (!ALLOWED_PHOTO_MIMES.has(resolutionPhoto.mimeType)) {
+          return sendJson(res, 422, { message: 'Format foto bukti perbaikan harus JPG, JPEG, PNG, atau WEBP.' });
+        }
+      }
 
-      const existing = await db.query('SELECT id, status, admin_note FROM reports WHERE id = $1 LIMIT 1', [reportId]);
+      const existing = await db.query(
+        'SELECT id, status, admin_note, resolution_photo_mime, resolution_photo_data FROM reports WHERE id = $1 LIMIT 1',
+        [reportId]
+      );
       if (existing.rows.length === 0) {
         return sendJson(res, 404, { message: 'Laporan tidak ditemukan.' });
       }
 
       const nextStatus = hasStatus ? body.status : existing.rows[0].status;
-      const nextNote = hasNote ? body.admin_note : existing.rows[0].admin_note;
+      const nextNote = hasNote ? (body.admin_note === '' ? null : body.admin_note) : existing.rows[0].admin_note;
+      let nextResMime = existing.rows[0].resolution_photo_mime;
+      let nextResData = existing.rows[0].resolution_photo_data;
+
+      if (hasResolutionPhoto) {
+        nextResMime = resolutionPhoto.mimeType;
+        nextResData = resolutionPhoto.buffer.toString('base64');
+      } else if (removeResolutionPhoto) {
+        nextResMime = null;
+        nextResData = null;
+      }
 
       await db.query(
-        'UPDATE reports SET status = $1, admin_note = $2, updated_at = NOW() WHERE id = $3',
-        [nextStatus, nextNote, reportId]
+        `UPDATE reports
+         SET status = $1, admin_note = $2, resolution_photo_mime = $3, resolution_photo_data = $4,
+             admin_updated_at = NOW(), updated_at = NOW()
+         WHERE id = $5`,
+        [nextStatus, nextNote, nextResMime, nextResData, reportId]
       );
 
       const refreshed = await db.query(
-        `SELECT r.id, r.user_id, r.type, r.category, r.gedung, r.lantai, r.ruangan, r.description,
-                (r.photo_data IS NOT NULL) AS has_photo, r.status, r.admin_note, r.urgency, r.created_at, r.updated_at,
-                u.name AS user_name, u.email AS user_email
+        `SELECT ${REPORT_JOIN_COLS}
          FROM reports r
          LEFT JOIN users u ON u.id = r.user_id
          WHERE r.id = $1 LIMIT 1`,
@@ -692,7 +921,7 @@ export default async function handler(req, res) {
       });
     }
 
-    // 11. Admin: Delete report
+    // 12. Admin: Delete report
     const adminDeleteReportMatch = path.match(/^\/api\/admin\/reports\/(\d+)$/);
     if (adminDeleteReportMatch && method === 'DELETE') {
       if (currentUser.role !== 'admin') {
@@ -706,7 +935,7 @@ export default async function handler(req, res) {
       return sendJson(res, 200, { message: 'Laporan berhasil dihapus.' });
     }
 
-    // 12. Admin: List registered users
+    // 13. Admin: List registered users
     if (path === '/api/admin/users' && method === 'GET') {
       if (currentUser.role !== 'admin') {
         return sendJson(res, 403, { message: 'Akses khusus admin.' });
@@ -743,7 +972,95 @@ export default async function handler(req, res) {
       });
     }
 
-    // 13. Admin: Delete user account (cannot delete self)
+    // 14. Admin: Create new user (Admin or Mahasiswa)
+    if (path === '/api/admin/users' && method === 'POST') {
+      if (currentUser.role !== 'admin') {
+        return sendJson(res, 403, { message: 'Akses khusus admin.' });
+      }
+      const body = await readJsonBody(req);
+      const name = String(body.name || '').trim();
+      const email = String(body.email || '').trim().toLowerCase();
+      const password = String(body.password || '');
+      const role = String(body.role || 'admin').trim();
+
+      if (!name || name.length > 255) {
+        return sendJson(res, 422, { message: 'Nama lengkap wajib diisi.' });
+      }
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return sendJson(res, 422, { message: 'Format email tidak valid.' });
+      }
+      if (!password || password.length < 8) {
+        return sendJson(res, 422, { message: 'Password minimal 8 karakter.' });
+      }
+      if (!ROLES.includes(role)) {
+        return sendJson(res, 422, { message: 'Peran pengguna tidak valid.' });
+      }
+
+      const dup = await db.query('SELECT id FROM users WHERE LOWER(email) = $1 LIMIT 1', [email]);
+      if (dup.rows.length > 0) {
+        return sendJson(res, 422, { message: 'Email sudah terdaftar di sistem.' });
+      }
+
+      const hash = await bcrypt.hash(password, 10);
+      const inserted = await db.query(
+        `INSERT INTO users (name, email, password, role, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, NOW(), NOW())
+         RETURNING id, name, email, role, created_at`,
+        [name, email, hash, role]
+      );
+      const u = inserted.rows[0];
+      return sendJson(res, 201, {
+        message: `Akun ${role === 'admin' ? 'Admin' : 'Mahasiswa'} berhasil ditambahkan.`,
+        data: {
+          id: Number(u.id),
+          name: u.name,
+          email: u.email,
+          role: u.role,
+          reports_count: 0,
+          created_at: u.created_at,
+        },
+      });
+    }
+
+    // 15. Admin: Update user role
+    const adminUserRoleMatch = path.match(/^\/api\/admin\/users\/(\d+)\/role$/);
+    if (adminUserRoleMatch && method === 'PATCH') {
+      if (currentUser.role !== 'admin') {
+        return sendJson(res, 403, { message: 'Akses khusus admin.' });
+      }
+      const userId = Number(adminUserRoleMatch[1]);
+      if (userId === currentUser.id) {
+        return sendJson(res, 422, { message: 'Anda tidak dapat mengubah peran akun sendiri.' });
+      }
+
+      const body = await readJsonBody(req);
+      const role = String(body.role || '').trim();
+      if (!ROLES.includes(role)) {
+        return sendJson(res, 422, { message: 'Peran pengguna tidak valid.' });
+      }
+
+      const updated = await db.query(
+        `UPDATE users SET role = $1, updated_at = NOW() WHERE id = $2
+         RETURNING id, name, email, role, created_at`,
+        [role, userId]
+      );
+      if (updated.rows.length === 0) {
+        return sendJson(res, 404, { message: 'Akun pengguna tidak ditemukan.' });
+      }
+      const u = updated.rows[0];
+      return sendJson(res, 200, {
+        message: `Peran ${u.name} berhasil diubah menjadi ${role === 'admin' ? 'Admin' : 'Mahasiswa'}.`,
+        data: {
+          id: Number(u.id),
+          name: u.name,
+          email: u.email,
+          role: u.role,
+          created_at: u.created_at,
+        },
+      });
+    }
+
+    // 16. Admin: Delete user account (cannot delete self)
     const adminDeleteUserMatch = path.match(/^\/api\/admin\/users\/(\d+)$/);
     if (adminDeleteUserMatch && method === 'DELETE') {
       if (currentUser.role !== 'admin') {

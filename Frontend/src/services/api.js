@@ -19,7 +19,6 @@ async function request(endpoint, options = {}) {
     ...options.headers,
   };
 
-  // If body is not FormData, set Content-Type to application/json
   if (options.body && !(options.body instanceof FormData)) {
     headers['Content-Type'] = 'application/json';
   }
@@ -57,13 +56,12 @@ async function request(endpoint, options = {}) {
 }
 
 export const api = {
-  // Pre-warm backend server (helpful on free-tier hosting cold starts)
   warmUp: () => {
     if (!API_BASE_URL) return;
     fetch(`${API_BASE_URL}/up`, { method: 'GET', mode: 'cors' }).catch(() => {});
   },
 
-  // Auth
+  // Auth & Profile
   login: (credentials) =>
     request('/api/auth/login', {
       method: 'POST',
@@ -81,7 +79,19 @@ export const api = {
       method: 'GET',
     }),
 
-  // Student Reports
+  updateProfile: (payload) =>
+    request('/api/user/profile', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  updatePassword: (payload) =>
+    request('/api/user/password', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  // Student Reports (both facility and complaint)
   getMyReports: () =>
     request('/api/reports/my-reports', {
       method: 'GET',
@@ -93,6 +103,12 @@ export const api = {
       body: formData,
     }),
 
+  updateReport: (id, payload) =>
+    request(`/api/reports/${id}`, {
+      method: payload instanceof FormData ? 'POST' : 'PATCH',
+      body: payload instanceof FormData ? payload : JSON.stringify(payload),
+    }),
+
   updateComplaint: (id, changes) =>
     request(`/api/reports/${id}`, {
       method: 'PATCH',
@@ -100,6 +116,13 @@ export const api = {
     }),
 
   cancelComplaint: (id) => request(`/api/reports/${id}`, { method: 'DELETE' }),
+  cancelReport: (id) => request(`/api/reports/${id}`, { method: 'DELETE' }),
+
+  submitReportFeedback: (id, payload) =>
+    request(`/api/reports/${id}/feedback`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
 
   // Admin Reports
   getAllReports: (filters = {}) => {
@@ -114,8 +137,8 @@ export const api = {
 
   updateReportStatus: (id, changes) =>
     request(`/api/admin/reports/${id}/status`, {
-      method: 'PATCH',
-      body: JSON.stringify(changes),
+      method: changes instanceof FormData ? 'POST' : 'PATCH',
+      body: changes instanceof FormData ? changes : JSON.stringify(changes),
     }),
 
   deleteAdminReport: (id) =>
@@ -130,6 +153,18 @@ export const api = {
       method: 'GET',
     });
   },
+
+  createAdminUser: (payload) =>
+    request('/api/admin/users', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateAdminUserRole: (id, role) =>
+    request(`/api/admin/users/${id}/role`, {
+      method: 'PATCH',
+      body: JSON.stringify({ role }),
+    }),
 
   deleteAdminUser: (id) =>
     request(`/api/admin/users/${id}`, {

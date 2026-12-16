@@ -5,6 +5,7 @@ import {
   LayoutGrid,
   ClipboardList,
   Users,
+  UserCog,
   PlusCircle,
   Building2,
   LogOut,
@@ -111,6 +112,16 @@ export function Sidebar({ isOpen, onClose }) {
               </NavLink>
             </>
           )}
+
+          <div className="nav-section-title">Akun</div>
+          <NavLink
+            to="/profile"
+            className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
+            onClick={onClose}
+          >
+            <UserCog size={19} />
+            <span>Profil &amp; Sandi</span>
+          </NavLink>
         </nav>
 
         <div className="sidebar-footer">

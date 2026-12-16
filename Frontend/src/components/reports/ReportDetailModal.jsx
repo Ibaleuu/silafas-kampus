@@ -1,14 +1,41 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { Modal } from '../common/Modal';
 import { Badge } from '../common/Badge';
 import { ReportTimeline } from './ReportTimeline';
 import { UrgencyBadge } from './ReportUrgency';
-import { REPORT_STATUSES, REPORT_TYPES, reportLocation } from '../../services/reportLabels';
-import { MapPin, Calendar, User, FileText, Image as ImageIcon } from 'lucide-react';
+import { api } from '../../services/api';
+import { useToast } from '../../context/ToastContext';
+import { REPORT_RATINGS, REPORT_STATUSES, REPORT_TYPES, reportLocation } from '../../services/reportLabels';
+import {
+  MapPin,
+  Calendar,
+  User,
+  FileText,
+  Image as ImageIcon,
+  ThumbsUp,
+  AlertCircle,
+  CheckCircle2,
+  Loader2,
+  ExternalLink,
+} from 'lucide-react';
 
-export function ReportDetailModal({ isOpen, onClose, report }) {
+export function ReportDetailModal({ isOpen, onClose, report, allowFeedback = false, onFeedbackSaved }) {
+  const [rating, setRating] = useState(report?.student_rating || '');
+  const [feedback, setFeedback] = useState(report?.student_feedback || '');
+  const [savingFeedback, setSavingFeedback] = useState(false);
+  const { showToast } = useToast();
+
+  useEffect(() => {
+    setRating(report?.student_rating || '');
+    setFeedback(report?.student_feedback || '');
+  }, [report]);
+
   if (!report) return null;
   const location = reportLocation(report);
+  const hasBefore = Boolean(report.photo_url);
+  const hasAfter = Boolean(report.resolution_photo_url);
+  const canGiveFeedback = allowFeedback && report.status === 'Selesai';
+  const existingRatingMeta = report.student_rating ? REPORT_RATINGS[report.student_rating] : null;
 
   const formatDate = (dateString) => {
     if (!dateString) return '-';
@@ -22,12 +49,33 @@ export function ReportDetailModal({ isOpen, onClose, report }) {
     });
   };
 
+  const handleSubmitFeedback = async (e) => {
+    e.preventDefault();
+    if (!rating) {
+      showToast('Pilih penilaian terlebih dahulu (Puas atau Belum Tuntas).', 'error');
+      return;
+    }
+    setSavingFeedback(true);
+    try {
+      const res = await api.submitReportFeedback(report.id, {
+        rating,
+        feedback: feedback.trim() || null,
+      });
+      showToast(res.message || 'Penilaian berhasil disimpan.', 'success');
+      if (onFeedbackSaved) onFeedbackSaved(res.data);
+    } catch (err) {
+      showToast(err.message || 'Gagal menyimpan penilaian.', 'error');
+    } finally {
+      setSavingFeedback(false);
+    }
+  };
+
   return (
     <Modal
       isOpen={isOpen}
       onClose={onClose}
       title={`Detail Laporan #${report.id}`}
-      maxWidth="700px"
+      maxWidth="740px"
       footer={
         <button className="btn btn-secondary" onClick={onClose}>
           Tutup
@@ -115,32 +163,103 @@ export function ReportDetailModal({ isOpen, onClose, report }) {
           </div>
         </div>
 
-        {/* Photo Evidence */}
-        {report.photo_url && (
-          <div>
-            <h4 style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <ImageIcon size={16} /> Foto Laporan
-            </h4>
-            <div
-              style={{
-                borderRadius: 'var(--radius-lg)',
-                overflow: 'hidden',
-                border: '1px solid var(--border-light)',
-                maxHeight: '320px',
-                background: '#0f172a',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <img
-                src={report.photo_url}
-                alt="Foto yang dilampirkan pada laporan"
-                style={{ width: '100%', height: '100%', objectFit: 'contain', maxHeight: '320px' }}
-              />
-            </div>
+        {/* Before vs After Photos */}
+        {(hasBefore || hasAfter) && (
+          <div className={hasBefore && hasAfter ? 'before-after-grid' : ''}>
+            {hasBefore && (
+              <div>
+                <h4 style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '8px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    <ImageIcon size={15} /> {hasAfter ? 'Foto Sebelum (Pelapor)' : 'Foto Laporan'}
+                  </span>
+                  <a href={report.photo_url} target="_blank" rel="noreferrer" style={{ fontSize: '0.76rem', color: 'var(--primary-600)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                    Buka penuh <ExternalLink size={12} />
+                  </a>
+                </h4>
+                <div className="detail-photo-frame">
+                  <img src={report.photo_url} alt="Foto kondisi awal laporan" />
+                </div>
+              </div>
+            )}
+
+            {hasAfter && (
+              <div>
+                <h4 style={{ fontSize: '0.86rem', fontWeight: 700, color: '#059669', marginBottom: '8px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    <CheckCircle2 size={15} /> Foto Sesudah (Bukti Perbaikan)
+                  </span>
+                  <a href={report.resolution_photo_url} target="_blank" rel="noreferrer" style={{ fontSize: '0.76rem', color: '#059669', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                    Buka penuh <ExternalLink size={12} />
+                  </a>
+                </h4>
+                <div className="detail-photo-frame detail-photo-after">
+                  <img src={report.resolution_photo_url} alt="Foto bukti perbaikan oleh petugas" />
+                </div>
+              </div>
+            )}
           </div>
         )}
+
+        {/* Student Feedback Section (Interactive for Student on Selesai, Read-only summary for Admin/rated) */}
+        {canGiveFeedback ? (
+          <form onSubmit={handleSubmitFeedback} className="feedback-box">
+            <h4 className="feedback-box-title">Konfirmasi &amp; Penilaian Penyelesaian</h4>
+            <p className="report-form-help" style={{ marginBottom: '12px' }}>
+              Laporan Anda sudah ditandai Selesai. Apakah kendala sudah benar-benar beres di lapangan?
+            </p>
+            <div className="feedback-rating-options">
+              <button
+                type="button"
+                className={`feedback-option-btn ${rating === 'puas' ? 'active-puas' : ''}`}
+                onClick={() => setRating('puas')}
+                disabled={savingFeedback}
+              >
+                <ThumbsUp size={16} /> Puas · Sudah Beres
+              </button>
+              <button
+                type="button"
+                className={`feedback-option-btn ${rating === 'belum_tuntas' ? 'active-warn' : ''}`}
+                onClick={() => setRating('belum_tuntas')}
+                disabled={savingFeedback}
+              >
+                <AlertCircle size={16} /> Belum Tuntas
+              </button>
+            </div>
+            <textarea
+              className="form-control"
+              rows={2}
+              maxLength={1000}
+              placeholder="Catatan tambahan (opsional), misal: AC sudah dingin kembali, terima kasih."
+              value={feedback}
+              onChange={(e) => setFeedback(e.target.value)}
+              disabled={savingFeedback}
+              style={{ marginTop: '10px', marginBottom: '10px' }}
+            />
+            <button type="submit" className="btn btn-primary btn-sm" disabled={savingFeedback || !rating}>
+              {savingFeedback ? (
+                <>
+                  <Loader2 size={14} className="animate-spin" /> Menyimpan...
+                </>
+              ) : report.student_rating ? (
+                'Perbarui Penilaian'
+              ) : (
+                'Kirim Penilaian'
+              )}
+            </button>
+          </form>
+        ) : existingRatingMeta ? (
+          <div className={`feedback-summary ${existingRatingMeta.tone === 'success' ? 'fb-success' : 'fb-warning'}`}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700, fontSize: '0.88rem' }}>
+              {existingRatingMeta.tone === 'success' ? <ThumbsUp size={15} /> : <AlertCircle size={15} />}
+              Penilaian Mahasiswa: {existingRatingMeta.label}
+            </div>
+            {report.student_feedback && (
+              <p style={{ fontSize: '0.86rem', marginTop: '6px', whiteSpace: 'pre-wrap' }}>
+                “{report.student_feedback}”
+              </p>
+            )}
+          </div>
+        ) : null}
 
         {/* Timestamps */}
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px', fontSize: '0.78rem', color: 'var(--text-muted)' }}>

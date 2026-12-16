@@ -2,7 +2,13 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../services/api';
 import { analytics } from '../services/analytics';
-import { canManageComplaint, REPORT_STATUSES, REPORT_TYPES, reportLocation } from '../services/reportLabels';
+import {
+  canManageReport,
+  REPORT_RATINGS,
+  REPORT_STATUSES,
+  REPORT_TYPES,
+  reportLocation,
+} from '../services/reportLabels';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { StatCard } from '../components/common/StatCard';
@@ -21,15 +27,22 @@ import {
   MapPin,
   Calendar,
   RefreshCw,
+  ThumbsUp,
+  AlertCircle,
+  Bell,
 } from 'lucide-react';
+
+const NOTIF_SEEN_KEY = 'silafas_notif_seen_at';
 
 export function StudentDashboard() {
   const [reports, setReports] = useState([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('Semua');
+  const [typeFilter, setTypeFilter] = useState('Semua');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedReport, setSelectedReport] = useState(null);
   const [complaintAction, setComplaintAction] = useState(null);
+  const [seenAt] = useState(() => localStorage.getItem(NOTIF_SEEN_KEY) || '');
 
   const { user } = useAuth();
   const { showToast } = useToast();
@@ -50,14 +63,18 @@ export function StudentDashboard() {
     fetchReports();
   }, [fetchReports]);
 
-  const handleComplaintSaved = (id, updatedReport) => {
-    setReports((previous) => updatedReport
-      ? previous.map((report) => report.id === id ? updatedReport : report)
-      : previous.filter((report) => report.id !== id));
+  const handleReportSaved = (id, updated) => {
+    setReports((current) => (updated ? current.map((item) => (item.id === id ? updated : item)) : current.filter((item) => item.id !== id)));
+    setSelectedReport((current) => (current?.id === id ? updated : current));
     setComplaintAction(null);
   };
 
-  // Compute stats
+  const handleFeedbackSaved = (updated) => {
+    setReports((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+    setSelectedReport(updated);
+  };
+
+  // Stats
   const totalCount = reports.length;
   const diajukanCount = reports.filter((r) => r.status === 'Diajukan').length;
   const diverifikasiCount = reports.filter((r) => r.status === 'Diverifikasi').length;
@@ -65,21 +82,32 @@ export function StudentDashboard() {
   const selesaiCount = reports.filter((r) => r.status === 'Selesai').length;
 
   // Filtered reports
-  const search = searchQuery.trim().toLowerCase();
   const filteredReports = reports.filter((r) => {
-    const matchStatus = statusFilter === 'Semua' || r.status === statusFilter;
-    const matchSearch = [REPORT_TYPES[r.type || 'facility'], r.category, reportLocation(r), r.description]
-      .some((text) => text?.toLowerCase().includes(search));
-    return matchStatus && matchSearch;
+    const matchesStatus = statusFilter === 'Semua' || r.status === statusFilter;
+    const matchesType = typeFilter === 'Semua' || (r.type || 'facility') === typeFilter;
+    const q = searchQuery.toLowerCase();
+    const matchesSearch =
+      !q ||
+      r.category?.toLowerCase().includes(q) ||
+      r.gedung?.toLowerCase().includes(q) ||
+      r.ruangan?.toLowerCase().includes(q) ||
+      r.description?.toLowerCase().includes(q);
+    return matchesStatus && matchesType && matchesSearch;
   });
 
   const formatDate = (dateString) => {
     if (!dateString) return '-';
-    return new Date(dateString).toLocaleDateString('id-ID', {
+    return new Intl.DateTimeFormat('id-ID', {
       day: 'numeric',
       month: 'short',
       year: 'numeric',
-    });
+    }).format(new Date(dateString));
+  };
+
+  const isRecentlyUpdatedByAdmin = (report) => {
+    if (!report.admin_updated_at) return false;
+    if (!seenAt) return true;
+    return new Date(report.admin_updated_at).getTime() > new Date(seenAt).getTime();
   };
 
   return (
@@ -143,76 +171,54 @@ export function StudentDashboard() {
 
       {/* Stats Cards */}
       <div className="stat-grid">
-        <StatCard
-          label="Total Laporan"
-          value={totalCount}
-          icon={FileText}
-          accentColor="#4f46e5"
-          iconBg="#eef2ff"
-        />
-        <StatCard
-          label="Menunggu Verifikasi"
-          value={diajukanCount}
-          icon={Clock}
-          accentColor="#f59e0b"
-          iconBg="#fffbeb"
-        />
-        <StatCard
-          label="Diverifikasi"
-          value={diverifikasiCount}
-          icon={Eye}
-          accentColor="#2563eb"
-          iconBg="#eff6ff"
-        />
-        <StatCard
-          label="Sedang Diproses"
-          value={diprosesCount}
-          icon={Wrench}
-          accentColor="#8b5cf6"
-          iconBg="#f5f3ff"
-        />
-        <StatCard
-          label="Selesai"
-          value={selesaiCount}
-          icon={CheckCircle2}
-          accentColor="#10b981"
-          iconBg="#ecfdf5"
-        />
+        <StatCard label="Total Laporan" value={totalCount} icon={FileText} accentColor="#4f46e5" iconBg="#eef2ff" />
+        <StatCard label="Menunggu Verifikasi" value={diajukanCount} icon={Clock} accentColor="#f59e0b" iconBg="#fffbeb" />
+        <StatCard label="Diverifikasi" value={diverifikasiCount} icon={Eye} accentColor="#2563eb" iconBg="#eff6ff" />
+        <StatCard label="Sedang Diproses" value={diprosesCount} icon={Wrench} accentColor="#7c3aed" iconBg="#f5f3ff" />
+        <StatCard label="Selesai" value={selesaiCount} icon={CheckCircle2} accentColor="#10b981" iconBg="#ecfdf5" />
       </div>
 
-      {/* Filter and Search Bar */}
+      {/* Filters & Search */}
       <div className="card" style={{ marginBottom: '24px' }}>
         <div className="card-body" style={{ padding: '16px 20px' }}>
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: '16px',
-              flexWrap: 'wrap',
-            }}
-          >
-            {/* Search Input */}
-            <div style={{ position: 'relative', flex: 1, minWidth: 'min(100%, 240px)' }}>
-              <Search
-                size={18}
-                style={{
-                  position: 'absolute',
-                  left: '12px',
-                  top: '50%',
-                  transform: 'translateY(-50%)',
-                  color: 'var(--text-muted)',
-                }}
-              />
-              <input
-                type="text"
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '14px', alignItems: 'center', justifyContent: 'space-between' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', flex: 1, minWidth: 'min(100%, 260px)' }}>
+              {/* Search Box */}
+              <div style={{ position: 'relative', flex: 1, minWidth: '200px' }}>
+                <Search
+                  size={18}
+                  style={{
+                    position: 'absolute',
+                    left: '12px',
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    color: 'var(--text-muted)',
+                  }}
+                />
+                <input
+                  type="text"
+                  className="form-control"
+                  style={{ paddingLeft: '38px', paddingRight: '14px' }}
+                  aria-label="Cari laporan saya"
+                  placeholder="Cari kategori, lokasi, atau isi laporan"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                />
+              </div>
+
+              {/* Type Filter */}
+              <select
                 className="form-control"
-                style={{ paddingLeft: '38px', paddingRight: '14px' }}
-                aria-label="Cari laporan saya"
-                placeholder="Cari kategori, lokasi, atau isi laporan"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-              />
+                style={{ width: 'auto', minWidth: '165px' }}
+                aria-label="Filter jenis laporan"
+                value={typeFilter}
+                onChange={(e) => setTypeFilter(e.target.value)}
+              >
+                <option value="Semua">Semua jenis</option>
+                {Object.entries(REPORT_TYPES).map(([val, label]) => (
+                  <option key={val} value={val}>{label}</option>
+                ))}
+              </select>
             </div>
 
             {/* Status Filter Tabs */}
@@ -238,11 +244,15 @@ export function StudentDashboard() {
           <h2 style={{ fontSize: '1.15rem', fontWeight: 700, color: 'var(--text-main)' }}>
             Riwayat Laporan Saya ({filteredReports.length})
           </h2>
-          <button className="btn btn-secondary" onClick={() => {
-            setLoading(true);
-            fetchReports();
-          }} disabled={loading}>
-            <RefreshCw size={16} aria-hidden="true" /> Segarkan status
+          <button
+            className="btn btn-secondary"
+            onClick={() => {
+              setLoading(true);
+              fetchReports();
+            }}
+            disabled={loading}
+          >
+            <RefreshCw size={16} aria-hidden="true" className={loading ? 'animate-spin' : ''} /> Segarkan status
           </button>
         </div>
 
@@ -271,7 +281,7 @@ export function StudentDashboard() {
               Tidak ada laporan ditemukan
             </h3>
             <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', marginBottom: '20px' }}>
-              {searchQuery || statusFilter !== 'Semua'
+              {searchQuery || statusFilter !== 'Semua' || typeFilter !== 'Semua'
                 ? 'Tidak ada laporan yang cocok dengan kriteria pencarian Anda.'
                 : 'Anda belum pernah mengirimkan laporan kampus.'}
             </p>
@@ -289,116 +299,157 @@ export function StudentDashboard() {
           >
             {filteredReports.map((report) => {
               const location = reportLocation(report);
+              const freshUpdate = isRecentlyUpdatedByAdmin(report);
+              const ratingMeta = report.student_rating ? REPORT_RATINGS[report.student_rating] : null;
+
               return (
-              <div
-                key={report.id}
-                className="card"
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  transition: 'transform var(--transition-fast), box-shadow var(--transition-fast)',
-                }}
-              >
-                {/* Photo Thumbnail */}
-                {report.photo_url && (
-                  <div
-                    style={{
-                      height: '160px',
-                      overflow: 'hidden',
-                      position: 'relative',
-                      background: '#1e293b',
-                    }}
-                  >
-                    <img
-                      src={report.photo_url}
-                      alt={report.category}
-                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                    />
-                    <div style={{ position: 'absolute', top: '12px', right: '12px' }}>
-                      <Badge status={report.status} />
-                    </div>
-                  </div>
-                )}
-
-                <div className="card-body" style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
-                  {!report.photo_url && (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-                      <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 600 }}>#{report.id}</span>
-                      <Badge status={report.status} />
-                    </div>
-                  )}
-
-                  <p className="report-form-help">{REPORT_TYPES[report.type || 'facility']}</p>
-                  {report.type === 'complaint' && <div className="report-urgency"><UrgencyBadge urgency={report.urgency} /></div>}
-                  <h3
-                    style={{
-                      fontSize: '1.05rem',
-                      fontWeight: 700,
-                      color: 'var(--text-main)',
-                      marginBottom: '8px',
-                    }}
-                  >
-                    {report.category}
-                  </h3>
-
-                  {location && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '14px', fontSize: '0.84rem', color: 'var(--text-muted)' }}>
-                      <MapPin size={15} color="var(--primary-600)" aria-hidden="true" />
-                      <span>{location}</span>
-                    </div>
-                  )}
-
-                  <p
-                    style={{
-                      fontSize: '0.88rem',
-                      color: 'var(--text-main)',
-                      lineHeight: 1.5,
-                      marginBottom: '16px',
-                      display: '-webkit-box',
-                      WebkitLineClamp: 2,
-                      WebkitBoxOrient: 'vertical',
-                      overflow: 'hidden',
-                      flex: 1,
-                    }}
-                  >
-                    {report.description}
-                  </p>
-
-                  <div
-                    style={{
-                      borderTop: '1px solid var(--border-light)',
-                      paddingTop: '12px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      marginTop: 'auto',
-                    }}
-                  >
-                    <span style={{ fontSize: '0.78rem', color: 'var(--text-subtle)', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                      <Calendar size={13} /> {formatDate(report.created_at)}
-                    </span>
-                    <button
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => {
-                        analytics.capture('report_detail_viewed', {
-                          scope: 'own',
-                          status: report.status,
-                          category: report.category,
-                        });
-                        setSelectedReport(report);
+                <div
+                  key={report.id}
+                  className="card"
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    transition: 'transform var(--transition-fast), box-shadow var(--transition-fast)',
+                  }}
+                >
+                  {/* Photo Thumbnail */}
+                  {report.photo_url && (
+                    <div
+                      style={{
+                        height: '160px',
+                        overflow: 'hidden',
+                        position: 'relative',
+                        background: '#1e293b',
                       }}
                     >
-                      <Eye size={14} /> Lihat Detail
-                    </button>
-                  </div>
-                  {canManageComplaint(report) && (
-                    <div className="complaint-actions">
-                      <button className="btn btn-secondary btn-sm" onClick={() => setComplaintAction({ action: 'edit', report })}>Edit</button>
-                      <button className="btn btn-ghost btn-sm" onClick={() => setComplaintAction({ action: 'cancel', report })}>Batalkan</button>
+                      <img
+                        src={report.photo_url}
+                        alt={report.category}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                      />
+                      <div style={{ position: 'absolute', top: '12px', right: '12px' }}>
+                        <Badge status={report.status} />
+                      </div>
+                      {freshUpdate && (
+                        <span className="card-update-pill">
+                          <Bell size={11} /> Baru diperbarui
+                        </span>
+                      )}
                     </div>
                   )}
+
+                  <div className="card-body" style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
+                    {!report.photo_url && (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', gap: '8px', flexWrap: 'wrap' }}>
+                        {freshUpdate ? (
+                          <span className="inline-update-pill">
+                            <Bell size={11} /> Baru diperbarui
+                          </span>
+                        ) : (
+                          <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 600 }}>
+                            {REPORT_TYPES[report.type || 'facility']}
+                          </span>
+                        )}
+                        <Badge status={report.status} />
+                      </div>
+                    )}
+
+                    {report.photo_url && <p className="report-form-help">{REPORT_TYPES[report.type || 'facility']}</p>}
+                    {report.type === 'complaint' && <div className="report-urgency"><UrgencyBadge urgency={report.urgency} /></div>}
+
+                    <h3
+                      style={{
+                        fontSize: '1.05rem',
+                        fontWeight: 700,
+                        color: 'var(--text-main)',
+                        marginBottom: '8px',
+                      }}
+                    >
+                      {report.category}
+                    </h3>
+
+                    {location && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '12px', fontSize: '0.84rem', color: 'var(--text-muted)' }}>
+                        <MapPin size={15} color="var(--primary-600)" aria-hidden="true" />
+                        <span>{location}</span>
+                      </div>
+                    )}
+
+                    <p
+                      style={{
+                        fontSize: '0.88rem',
+                        color: 'var(--text-main)',
+                        lineHeight: 1.5,
+                        marginBottom: '14px',
+                        display: '-webkit-box',
+                        WebkitLineClamp: 2,
+                        WebkitBoxOrient: 'vertical',
+                        overflow: 'hidden',
+                        flex: 1,
+                      }}
+                    >
+                      {report.description}
+                    </p>
+
+                    {/* Completed report feedback prompt / rating badge */}
+                    {report.status === 'Selesai' && (
+                      <div style={{ marginBottom: '12px' }}>
+                        {ratingMeta ? (
+                          <span className={`rating-mini-pill ${ratingMeta.tone === 'success' ? 'rm-success' : 'rm-warn'}`}>
+                            {ratingMeta.tone === 'success' ? <ThumbsUp size={12} /> : <AlertCircle size={12} />}
+                            {ratingMeta.label}
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            className="rating-prompt-link"
+                            onClick={() => setSelectedReport(report)}
+                          >
+                            Beri penilaian penyelesaian →
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    <div
+                      style={{
+                        borderTop: '1px solid var(--border-light)',
+                        paddingTop: '12px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        marginTop: 'auto',
+                      }}
+                    >
+                      <span style={{ fontSize: '0.78rem', color: 'var(--text-subtle)', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                        <Calendar size={13} /> {formatDate(report.created_at)}
+                      </span>
+                      <button
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => {
+                          analytics.capture('report_detail_viewed', {
+                            scope: 'own',
+                            status: report.status,
+                            category: report.category,
+                          });
+                          setSelectedReport(report);
+                        }}
+                      >
+                        <Eye size={14} /> Lihat Detail
+                      </button>
+                    </div>
+                    {canManageReport(report) && (
+                      <div className="complaint-actions">
+                        <button className="btn btn-secondary btn-sm" onClick={() => setComplaintAction({ action: 'edit', report })}>
+                          Edit
+                        </button>
+                        <button className="btn btn-ghost btn-sm" onClick={() => setComplaintAction({ action: 'cancel', report })}>
+                          Batalkan
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
               );
             })}
           </div>
@@ -410,15 +461,20 @@ export function StudentDashboard() {
         isOpen={!!selectedReport}
         onClose={() => setSelectedReport(null)}
         report={selectedReport}
+        allowFeedback
+        onFeedbackSaved={handleFeedbackSaved}
       />
+
       {complaintAction && (
-        <ManageComplaintModal {...complaintAction}
+        <ManageComplaintModal
+          {...complaintAction}
           onClose={() => setComplaintAction(null)}
-          onSaved={handleComplaintSaved}
+          onSaved={handleReportSaved}
           onUnavailable={() => {
             setComplaintAction(null);
             fetchReports();
-          }} />
+          }}
+        />
       )}
     </div>
   );

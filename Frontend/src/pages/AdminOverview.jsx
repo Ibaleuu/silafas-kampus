@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../services/api';
+import { PERIOD_FILTERS, matchesPeriod } from '../services/reportLabels';
 import { useToast } from '../context/ToastContext';
-import { RefreshCw, ArrowRight, Building2, Tag } from 'lucide-react';
+import { RefreshCw, ArrowRight, Building2, Tag, Calendar } from 'lucide-react';
 
 function groupCounts(items, getKey) {
   const map = new Map();
@@ -18,6 +19,7 @@ function groupCounts(items, getKey) {
 
 export function AdminOverview() {
   const [reports, setReports] = useState([]);
+  const [period, setPeriod] = useState('all');
   const [loading, setLoading] = useState(true);
   const { showToast } = useToast();
   const navigate = useNavigate();
@@ -37,18 +39,23 @@ export function AdminOverview() {
     fetchReports();
   }, [fetchReports]);
 
-  const totalCount = reports.length;
-  const menungguCount = reports.filter((r) => r.status === 'Diajukan').length;
-  const ditanganiCount = reports.filter((r) => r.status === 'Diverifikasi' || r.status === 'Diproses').length;
-  const selesaiCount = reports.filter((r) => r.status === 'Selesai').length;
+  const scopedReports = useMemo(
+    () => reports.filter((r) => matchesPeriod(r.created_at, period)),
+    [reports, period]
+  );
+
+  const totalCount = scopedReports.length;
+  const menungguCount = scopedReports.filter((r) => r.status === 'Diajukan').length;
+  const ditanganiCount = scopedReports.filter((r) => r.status === 'Diverifikasi' || r.status === 'Diproses').length;
+  const selesaiCount = scopedReports.filter((r) => r.status === 'Selesai').length;
 
   const gedungStats = useMemo(
-    () => groupCounts(reports.filter((r) => r.gedung), (r) => r.gedung),
-    [reports]
+    () => groupCounts(scopedReports.filter((r) => r.gedung), (r) => r.gedung),
+    [scopedReports]
   );
   const categoryStats = useMemo(
-    () => groupCounts(reports, (r) => r.category),
-    [reports]
+    () => groupCounts(scopedReports, (r) => r.category),
+    [scopedReports]
   );
 
   const maxGedung = gedungStats[0]?.count || 1;
@@ -67,6 +74,21 @@ export function AdminOverview() {
         </div>
 
         <div className="admin-head-actions">
+          <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
+            <Calendar size={15} style={{ position: 'absolute', left: '12px', color: 'var(--text-muted)', pointerEvents: 'none' }} />
+            <select
+              className="form-control"
+              style={{ height: '40px', lineHeight: '38px', paddingLeft: '34px', width: 'auto', minWidth: '158px' }}
+              aria-label="Filter periode ringkasan"
+              value={period}
+              onChange={(e) => setPeriod(e.target.value)}
+            >
+              {PERIOD_FILTERS.map((p) => (
+                <option key={p.value} value={p.value}>{p.label}</option>
+              ))}
+            </select>
+          </div>
+
           <button
             type="button"
             className="btn btn-secondary"
@@ -112,7 +134,6 @@ export function AdminOverview() {
 
       {/* Breakdown Charts Grid */}
       <div className="admin-charts-grid">
-        {/* Laporan per Gedung */}
         <section className="card">
           <div className="admin-chart-head">
             <div>
@@ -128,7 +149,7 @@ export function AdminOverview() {
             {loading ? (
               <p className="admin-empty-text">Memuat data gedung...</p>
             ) : gedungStats.length === 0 ? (
-              <p className="admin-empty-text">Belum ada laporan fasilitas berdasarkan gedung.</p>
+              <p className="admin-empty-text">Belum ada laporan fasilitas pada periode ini.</p>
             ) : (
               <div className="admin-bar-list">
                 {gedungStats.map((item) => (
@@ -148,7 +169,6 @@ export function AdminOverview() {
           </div>
         </section>
 
-        {/* Kategori Terbanyak */}
         <section className="card">
           <div className="admin-chart-head">
             <div>
@@ -164,7 +184,7 @@ export function AdminOverview() {
             {loading ? (
               <p className="admin-empty-text">Memuat data kategori...</p>
             ) : categoryStats.length === 0 ? (
-              <p className="admin-empty-text">Belum ada kategori laporan yang tercatat.</p>
+              <p className="admin-empty-text">Belum ada kategori laporan pada periode ini.</p>
             ) : (
               <div className="admin-bar-list">
                 {categoryStats.map((item) => (

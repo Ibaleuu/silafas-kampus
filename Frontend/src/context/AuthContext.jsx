@@ -59,6 +59,11 @@ export function AuthProvider({ children }) {
     return userData;
   };
 
+  const updateUser = (nextUser) => {
+    localStorage.setItem('silafas_user', JSON.stringify(nextUser));
+    setUser(nextUser);
+  };
+
   const logout = () => {
     analytics.capture('logout_clicked', {
       role: user?.role || 'unknown',
@@ -79,6 +84,7 @@ export function AuthProvider({ children }) {
     isMahasiswa: user?.role === 'mahasiswa',
     login,
     logout,
+    updateUser,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
