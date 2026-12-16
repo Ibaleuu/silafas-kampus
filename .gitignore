@@ -12,3 +12,10 @@
 /routes/
 /storage/
 /vendor/
+
+# Node & build artifacts
+node_modules/
+/releases/
+/apps/android/build/
+/apps/android/*.jks
+/flyer-silafas.png

@@ -1,0 +1,34 @@
+{
+  "name": "silafas-kampus-desktop",
+  "version": "1.0.0",
+  "description": "Aplikasi Desktop Windows untuk SILAFAS — Portal Pengaduan Kampus",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --win portable"
+  },
+  "build": {
+    "appId": "id.ac.yai.silafas",
+    "productName": "SILAFAS Kampus",
+    "directories": {
+      "output": "../../releases"
+    },
+    "win": {
+      "signAndEditExecutable": false,
+      "target": [
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ],
+      "icon": "icon.png"
+    },
+    "portable": {
+      "artifactName": "SILAFAS-Kampus-Windows.exe"
+    }
+  },
+  "devDependencies": {
+    "electron": "^35.0.0",
+    "electron-builder": "^25.1.8"
+  }
+}
