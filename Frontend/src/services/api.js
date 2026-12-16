@@ -146,6 +146,18 @@ export const api = {
       method: 'DELETE',
     }),
 
+  bulkUpdateAdminReportsStatus: (ids, status) =>
+    request('/api/admin/reports/bulk-status', {
+      method: 'POST',
+      body: JSON.stringify({ ids, status }),
+    }),
+
+  bulkDeleteAdminReports: (ids) =>
+    request('/api/admin/reports/bulk-delete', {
+      method: 'POST',
+      body: JSON.stringify({ ids }),
+    }),
+
   // Admin Users
   getAdminUsers: (search = '') => {
     const queryString = search.trim() ? `?search=${encodeURIComponent(search.trim())}` : '';
@@ -164,6 +176,12 @@ export const api = {
     request(`/api/admin/users/${id}/role`, {
       method: 'PATCH',
       body: JSON.stringify({ role }),
+    }),
+
+  resetAdminUserPassword: (id, password) =>
+    request(`/api/admin/users/${id}/password`, {
+      method: 'PATCH',
+      body: JSON.stringify({ password }),
     }),
 
   deleteAdminUser: (id) =>

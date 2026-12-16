@@ -921,6 +921,63 @@ export default async function handler(req, res) {
       });
     }
 
+    // 11b. Admin: Bulk update report statuses
+    if (path === '/api/admin/reports/bulk-status' && method === 'POST') {
+      if (currentUser.role !== 'admin') {
+        return sendJson(res, 403, { message: 'Akses khusus admin.' });
+      }
+      const body = await readJsonBody(req);
+      const ids = Array.isArray(body.ids)
+        ? body.ids.map(Number).filter((n) => Number.isInteger(n) && n > 0)
+        : [];
+      const status = String(body.status || '').trim();
+
+      if (ids.length === 0) {
+        return sendJson(res, 422, { message: 'Pilih minimal satu laporan.' });
+      }
+      if (!STATUSES.includes(status)) {
+        return sendJson(res, 422, { message: 'Status laporan tidak valid.' });
+      }
+
+      const updated = await db.query(
+        `UPDATE reports
+         SET status = $1, admin_updated_at = NOW(), updated_at = NOW()
+         WHERE id = ANY($2::bigint[])
+         RETURNING id`,
+        [status, ids]
+      );
+
+      return sendJson(res, 200, {
+        message: `${updated.rowCount} laporan berhasil diperbarui menjadi ${status}.`,
+        updated_count: updated.rowCount,
+      });
+    }
+
+    // 11c. Admin: Bulk delete reports
+    if (path === '/api/admin/reports/bulk-delete' && method === 'POST') {
+      if (currentUser.role !== 'admin') {
+        return sendJson(res, 403, { message: 'Akses khusus admin.' });
+      }
+      const body = await readJsonBody(req);
+      const ids = Array.isArray(body.ids)
+        ? body.ids.map(Number).filter((n) => Number.isInteger(n) && n > 0)
+        : [];
+
+      if (ids.length === 0) {
+        return sendJson(res, 422, { message: 'Pilih minimal satu laporan untuk dihapus.' });
+      }
+
+      const deleted = await db.query(
+        'DELETE FROM reports WHERE id = ANY($1::bigint[]) RETURNING id',
+        [ids]
+      );
+
+      return sendJson(res, 200, {
+        message: `${deleted.rowCount} laporan berhasil dihapus permanen.`,
+        deleted_count: deleted.rowCount,
+      });
+    }
+
     // 12. Admin: Delete report
     const adminDeleteReportMatch = path.match(/^\/api\/admin\/reports\/(\d+)$/);
     if (adminDeleteReportMatch && method === 'DELETE') {
@@ -1057,6 +1114,40 @@ export default async function handler(req, res) {
           role: u.role,
           created_at: u.created_at,
         },
+      });
+    }
+
+    // 15b. Admin: Reset another user's password
+    const adminUserPasswordMatch = path.match(/^\/api\/admin\/users\/(\d+)\/password$/);
+    if (adminUserPasswordMatch && method === 'PATCH') {
+      if (currentUser.role !== 'admin') {
+        return sendJson(res, 403, { message: 'Akses khusus admin.' });
+      }
+      const userId = Number(adminUserPasswordMatch[1]);
+      if (userId === currentUser.id) {
+        return sendJson(res, 422, { message: 'Gunakan halaman Profil & Sandi untuk mengubah kata sandi akun sendiri.' });
+      }
+
+      const body = await readJsonBody(req);
+      const newPassword = String(body.password || '');
+      if (!newPassword || newPassword.length < 8) {
+        return sendJson(res, 422, { message: 'Kata sandi baru minimal 8 karakter.' });
+      }
+
+      const hash = await bcrypt.hash(newPassword, 10);
+      const updated = await db.query(
+        'UPDATE users SET password = $1, updated_at = NOW() WHERE id = $2 RETURNING id, name',
+        [hash, userId]
+      );
+      if (updated.rows.length === 0) {
+        return sendJson(res, 404, { message: 'Akun pengguna tidak ditemukan.' });
+      }
+
+      // Revoke existing sessions so user signs in cleanly with the new password
+      await db.query('DELETE FROM personal_access_tokens WHERE tokenable_id = $1', [userId]);
+
+      return sendJson(res, 200, {
+        message: `Kata sandi untuk ${updated.rows[0].name} berhasil direset.`,
       });
     }
 

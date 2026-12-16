@@ -50,6 +50,11 @@ export function AdminDashboard() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [bulkStatus, setBulkStatus] = useState('Selesai');
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+
   const { showToast } = useToast();
 
   const fetchReports = useCallback(async () => {
@@ -77,12 +82,51 @@ export function AdminDashboard() {
     try {
       const res = await api.deleteAdminReport(deleteTarget.id);
       setReports((prev) => prev.filter((r) => r.id !== deleteTarget.id));
+      setSelectedIds((prev) => prev.filter((id) => id !== deleteTarget.id));
       showToast(res.message || `Laporan #${deleteTarget.id} berhasil dihapus.`, 'success');
       setDeleteTarget(null);
     } catch (err) {
       showToast(err.message || 'Gagal menghapus laporan.', 'error');
     } finally {
       setDeleting(false);
+    }
+  };
+
+  const toggleSelectOne = (id) => {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const handleBulkStatus = async () => {
+    if (selectedIds.length === 0 || bulkBusy) return;
+    setBulkBusy(true);
+    try {
+      const res = await api.bulkUpdateAdminReportsStatus(selectedIds, bulkStatus);
+      setReports((prev) =>
+        prev.map((r) => (selectedIds.includes(r.id) ? { ...r, status: bulkStatus } : r))
+      );
+      setSelectedIds([]);
+      showToast(res.message || 'Status laporan terpilih berhasil diperbarui.', 'success');
+    } catch (err) {
+      showToast(err.message || 'Gagal memperbarui status massal.', 'error');
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const handleBulkDelete = async () => {
+    if (selectedIds.length === 0 || bulkBusy) return;
+    setBulkBusy(true);
+    try {
+      const res = await api.bulkDeleteAdminReports(selectedIds);
+      const removed = new Set(selectedIds);
+      setReports((prev) => prev.filter((r) => !removed.has(r.id)));
+      setSelectedIds([]);
+      setConfirmBulkDelete(false);
+      showToast(res.message || 'Laporan terpilih berhasil dihapus.', 'success');
+    } catch (err) {
+      showToast(err.message || 'Gagal menghapus laporan massal.', 'error');
+    } finally {
+      setBulkBusy(false);
     }
   };
 
@@ -179,6 +223,16 @@ export function AdminDashboard() {
   };
 
   const hasActiveFilter = statusFilter || buildingFilter || typeFilter || searchQuery || periodFilter !== 'all';
+  const visibleIds = filteredReports.map((r) => r.id);
+  const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedIds.includes(id));
+
+  const toggleSelectAllVisible = () => {
+    if (allVisibleSelected) {
+      setSelectedIds((prev) => prev.filter((id) => !visibleIds.includes(id)));
+    } else {
+      setSelectedIds((prev) => Array.from(new Set([...prev, ...visibleIds])));
+    }
+  };
 
   return (
     <div className="page-container">
@@ -320,11 +374,68 @@ export function AdminDashboard() {
           )}
         </div>
 
+        {/* Bulk Action Bar */}
+        {selectedIds.length > 0 && (
+          <div className="bulk-action-bar no-print">
+            <span className="bulk-action-count">
+              <strong>{selectedIds.length}</strong> laporan dipilih
+            </span>
+            <div className="bulk-action-controls">
+              <select
+                className="form-control bulk-status-select"
+                aria-label="Pilih status massal"
+                value={bulkStatus}
+                onChange={(e) => setBulkStatus(e.target.value)}
+                disabled={bulkBusy}
+              >
+                {Object.entries(REPORT_STATUSES).map(([st, { label }]) => (
+                  <option key={st} value={st}>{label}</option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={handleBulkStatus}
+                disabled={bulkBusy}
+              >
+                {bulkBusy ? <Loader2 size={14} className="animate-spin" /> : <Edit size={14} />}
+                Terapkan Status
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger btn-sm"
+                onClick={() => setConfirmBulkDelete(true)}
+                disabled={bulkBusy}
+              >
+                <Trash2 size={14} /> Hapus Terpilih
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => setSelectedIds([])}
+                disabled={bulkBusy}
+              >
+                Batal
+              </button>
+            </div>
+          </div>
+        )}
+
         <div className="table-container">
           <table className="data-table admin-reports-table">
             <thead>
               <tr>
-                <th style={{ width: '50px' }}>No</th>
+                <th className="no-print" style={{ width: '38px', textAlign: 'center' }}>
+                  <input
+                    type="checkbox"
+                    aria-label="Pilih semua laporan yang tampil"
+                    checked={allVisibleSelected}
+                    onChange={toggleSelectAllVisible}
+                    disabled={filteredReports.length === 0}
+                    style={{ width: '16px', height: '16px', cursor: 'pointer', accentColor: 'var(--primary-600)' }}
+                  />
+                </th>
+                <th style={{ width: '46px' }}>No</th>
                 <th>Pelapor</th>
                 <th>Kategori</th>
                 <th>Lokasi</th>
@@ -336,13 +447,13 @@ export function AdminDashboard() {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={7} style={{ textAlign: 'center', padding: '36px', color: 'var(--text-muted)' }}>
+                  <td colSpan={8} style={{ textAlign: 'center', padding: '36px', color: 'var(--text-muted)' }}>
                     Memuat data laporan...
                   </td>
                 </tr>
               ) : filteredReports.length === 0 ? (
                 <tr>
-                  <td colSpan={7} style={{ textAlign: 'center', padding: '48px', color: 'var(--text-muted)' }}>
+                  <td colSpan={8} style={{ textAlign: 'center', padding: '48px', color: 'var(--text-muted)' }}>
                     {reports.length === 0
                       ? 'Belum ada laporan mahasiswa yang masuk.'
                       : 'Tidak ada laporan yang sesuai dengan filter.'}
@@ -351,8 +462,18 @@ export function AdminDashboard() {
               ) : (
                 filteredReports.map((report, index) => {
                   const ratingMeta = report.student_rating ? REPORT_RATINGS[report.student_rating] : null;
+                  const isChecked = selectedIds.includes(report.id);
                   return (
-                    <tr key={report.id}>
+                    <tr key={report.id} className={isChecked ? 'row-selected' : ''}>
+                      <td className="no-print" style={{ textAlign: 'center' }}>
+                        <input
+                          type="checkbox"
+                          aria-label={`Pilih laporan ${index + 1}`}
+                          checked={isChecked}
+                          onChange={() => toggleSelectOne(report.id)}
+                          style={{ width: '16px', height: '16px', cursor: 'pointer', accentColor: 'var(--primary-600)' }}
+                        />
+                      </td>
                       <td style={{ fontWeight: 700, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
                         {index + 1}
                       </td>
@@ -480,6 +601,51 @@ export function AdminDashboard() {
         report={statusModalReport}
         onStatusUpdated={handleStatusUpdated}
       />
+
+      {confirmBulkDelete && (
+        <div className="modal-backdrop" onClick={() => !bulkBusy && setConfirmBulkDelete(false)}>
+          <div className="modal-content" style={{ maxWidth: '460px' }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3 className="modal-title" style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--danger-600)' }}>
+                <AlertTriangle size={20} /> Hapus {selectedIds.length} Laporan Terpilih
+              </h3>
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() => setConfirmBulkDelete(false)}
+                disabled={bulkBusy}
+                aria-label="Tutup dialog"
+              >
+                <X size={20} />
+              </button>
+            </div>
+            <div className="modal-body">
+              <p style={{ fontSize: '0.94rem', color: 'var(--text-main)', marginBottom: '10px' }}>
+                Yakin ingin menghapus permanen <strong>{selectedIds.length} laporan</strong> yang dipilih?
+              </p>
+              <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>
+                Seluruh data laporan beserta foto buktinya akan dihapus dari database dan tidak dapat dikembalikan.
+              </p>
+            </div>
+            <div className="modal-footer">
+              <button type="button" className="btn btn-secondary" onClick={() => setConfirmBulkDelete(false)} disabled={bulkBusy}>
+                Batal
+              </button>
+              <button type="button" className="btn btn-danger" onClick={handleBulkDelete} disabled={bulkBusy}>
+                {bulkBusy ? (
+                  <>
+                    <Loader2 size={15} className="animate-spin" /> Menghapus...
+                  </>
+                ) : (
+                  <>
+                    <Trash2 size={15} /> Ya, Hapus Semua
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {deleteTarget && (
         <div className="modal-backdrop" onClick={() => !deleting && setDeleteTarget(null)}>

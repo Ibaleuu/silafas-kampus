@@ -14,7 +14,15 @@ import {
   Loader2,
   UserPlus,
   ArrowLeftRight,
+  KeyRound,
+  Copy,
+  Wand2,
 } from 'lucide-react';
+
+function generateTempPassword() {
+  const digits = Math.floor(1000 + Math.random() * 9000);
+  return `Silafas@${digits}`;
+}
 
 export function AdminUsers() {
   const [users, setUsers] = useState([]);
@@ -28,6 +36,11 @@ export function AdminUsers() {
   const [newUser, setNewUser] = useState({ name: '', email: '', password: '', role: 'admin' });
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState('');
+
+  const [resetTarget, setResetTarget] = useState(null);
+  const [tempPassword, setTempPassword] = useState('');
+  const [resettingPw, setResettingPw] = useState(false);
+  const [resetError, setResetError] = useState('');
 
   const { user: currentUser } = useAuth();
   const { showToast } = useToast();
@@ -88,6 +101,42 @@ export function AdminUsers() {
       showToast(err.message || 'Gagal mengubah peran akun.', 'error');
     } finally {
       setUpdatingRoleId(null);
+    }
+  };
+
+  const openResetModal = (account) => {
+    setResetTarget(account);
+    setTempPassword(generateTempPassword());
+    setResetError('');
+  };
+
+  const handleConfirmResetPassword = async (e) => {
+    e.preventDefault();
+    if (!resetTarget) return;
+    if (tempPassword.length < 8) {
+      setResetError('Kata sandi sementara minimal 8 karakter.');
+      return;
+    }
+    setResettingPw(true);
+    setResetError('');
+    try {
+      const res = await api.resetAdminUserPassword(resetTarget.id, tempPassword);
+      showToast(res.message || 'Kata sandi berhasil direset.', 'success');
+      setResetTarget(null);
+      setTempPassword('');
+    } catch (err) {
+      setResetError(err.message || 'Gagal mereset kata sandi.');
+    } finally {
+      setResettingPw(false);
+    }
+  };
+
+  const handleCopyTempPassword = async () => {
+    try {
+      await navigator.clipboard.writeText(tempPassword);
+      showToast('Sandi sementara disalin ke clipboard.', 'info');
+    } catch {
+      showToast('Gagal menyalin otomatis, silakan salin manual.', 'warning');
     }
   };
 
@@ -286,6 +335,14 @@ export function AdminUsers() {
                             <button
                               type="button"
                               className="btn btn-secondary btn-sm admin-action-btn"
+                              onClick={() => openResetModal(account)}
+                              title="Reset kata sandi pengguna ini"
+                            >
+                              <KeyRound size={13} /> Reset Sandi
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm admin-action-btn"
                               disabled={isUpdating}
                               onClick={() => handleToggleRole(account)}
                               title={`Ubah peran menjadi ${isAdminRole ? 'Mahasiswa' : 'Admin'}`}
@@ -295,7 +352,7 @@ export function AdminUsers() {
                               ) : (
                                 <ArrowLeftRight size={13} />
                               )}
-                              {isAdminRole ? 'Jadikan Mahasiswa' : 'Jadikan Admin'}
+                              {isAdminRole ? 'Mahasiswa' : 'Admin'}
                             </button>
                             <button
                               type="button"
@@ -399,6 +456,87 @@ export function AdminUsers() {
                     </>
                   ) : (
                     'Buat Akun'
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Reset Password Modal */}
+      {resetTarget && (
+        <div className="modal-backdrop" onClick={() => !resettingPw && setResetTarget(null)}>
+          <div className="modal-content" style={{ maxWidth: '460px' }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3 className="modal-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <KeyRound size={20} color="var(--primary-600)" /> Reset Kata Sandi
+              </h3>
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() => setResetTarget(null)}
+                disabled={resettingPw}
+                aria-label="Tutup dialog"
+              >
+                <X size={20} />
+              </button>
+            </div>
+            <form onSubmit={handleConfirmResetPassword}>
+              <div className="modal-body">
+                <p style={{ fontSize: '0.9rem', color: 'var(--text-main)', marginBottom: '14px' }}>
+                  Atur kata sandi sementara untuk <strong>{resetTarget.name}</strong> ({resetTarget.email}).
+                </p>
+                <div className="form-group" style={{ marginBottom: '10px' }}>
+                  <label className="form-label" htmlFor="reset-temp-pw">Kata Sandi Baru (Minimal 8 karakter)</label>
+                  <div style={{ display: 'flex', gap: '8px' }}>
+                    <input
+                      id="reset-temp-pw"
+                      type="text"
+                      className="form-control"
+                      value={tempPassword}
+                      onChange={(e) => {
+                        setTempPassword(e.target.value);
+                        setResetError('');
+                      }}
+                      disabled={resettingPw}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={handleCopyTempPassword}
+                      title="Salin sandi sementara"
+                      disabled={resettingPw || !tempPassword}
+                    >
+                      <Copy size={15} />
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => setTempPassword(generateTempPassword())}
+                      title="Buat sandi acak baru"
+                      disabled={resettingPw}
+                    >
+                      <Wand2 size={15} />
+                    </button>
+                  </div>
+                </div>
+                <p className="report-form-help">
+                  Salin sandi ini lalu kirimkan ke pengguna. Setelah masuk, pengguna dapat mengubah sandinya di menu Profil &amp; Sandi.
+                </p>
+                {resetError && <p className="form-error-msg" style={{ marginTop: '8px' }}>{resetError}</p>}
+              </div>
+              <div className="modal-footer">
+                <button type="button" className="btn btn-secondary" onClick={() => setResetTarget(null)} disabled={resettingPw}>
+                  Batal
+                </button>
+                <button type="submit" className="btn btn-primary" disabled={resettingPw}>
+                  {resettingPw ? (
+                    <>
+                      <Loader2 size={15} className="animate-spin" /> Mereset...
+                    </>
+                  ) : (
+                    'Simpan Sandi Baru'
                   )}
                 </button>
               </div>
