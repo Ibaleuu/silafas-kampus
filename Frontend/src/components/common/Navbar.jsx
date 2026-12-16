@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Menu, LogOut, User as UserIcon, Bell, CheckCheck } from 'lucide-react';
+import { Menu, LogOut, User as UserIcon, Bell, CheckCheck, Sun, Moon } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useTheme } from '../../context/ThemeContext';
 import { api } from '../../services/api';
 import { REPORT_STATUSES } from '../../services/reportLabels';
 import { useNavigate } from 'react-router-dom';
@@ -9,6 +10,7 @@ const NOTIF_SEEN_KEY = 'silafas_notif_seen_at';
 
 export function Navbar({ onToggleSidebar, sidebarOpen = false, title }) {
   const { user, isMahasiswa, logout } = useAuth();
+  const { isDark, toggleTheme } = useTheme();
   const navigate = useNavigate();
 
   const [notifOpen, setNotifOpen] = useState(false);
@@ -93,6 +95,16 @@ export function Navbar({ onToggleSidebar, sidebarOpen = false, title }) {
 
       {user && (
         <div className="navbar-right">
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm theme-toggle-btn"
+            onClick={toggleTheme}
+            aria-label={isDark ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
+            title={isDark ? 'Mode Terang' : 'Mode Gelap'}
+          >
+            {isDark ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
+          </button>
+
           {isMahasiswa && (
             <div className="notif-wrapper" ref={dropdownRef}>
               <button

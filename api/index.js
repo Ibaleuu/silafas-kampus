@@ -98,6 +98,16 @@ async function ensureDatabaseReady() {
       await db.query(`ALTER TABLE reports ADD COLUMN IF NOT EXISTS student_rating VARCHAR(20) NULL;`);
       await db.query(`ALTER TABLE reports ADD COLUMN IF NOT EXISTS student_feedback TEXT NULL;`);
 
+      await db.query(`
+        CREATE TABLE IF NOT EXISTS report_comments (
+          id BIGSERIAL PRIMARY KEY,
+          report_id BIGINT NOT NULL REFERENCES reports(id) ON DELETE CASCADE,
+          user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          message TEXT NOT NULL,
+          created_at TIMESTAMP NOT NULL DEFAULT NOW()
+        );
+      `);
+
       // Seed production admin account (no demo student account)
       const adminEmail = (process.env.ADMIN_EMAIL || 'admin@silafas.ac.id').trim().toLowerCase();
       const adminName = process.env.ADMIN_NAME || 'Admin SILAFAS';
@@ -358,6 +368,30 @@ export default async function handler(req, res) {
   try {
     await ensureDatabaseReady();
     const db = getPool();
+
+    // 0. Public aggregate stats for Landing Page (no personal data)
+    if (path === '/api/public/stats' && method === 'GET') {
+      const [repStats, userStats] = await Promise.all([
+        db.query(`
+          SELECT
+            COUNT(*)::int AS total_reports,
+            COUNT(*) FILTER (WHERE status IN ('Diverifikasi', 'Diproses'))::int AS in_progress,
+            COUNT(*) FILTER (WHERE status = 'Selesai')::int AS completed
+          FROM reports
+        `),
+        db.query(`SELECT COUNT(*)::int AS total_students FROM users WHERE role = 'mahasiswa'`),
+      ]);
+      const r = repStats.rows[0] || {};
+      const u = userStats.rows[0] || {};
+      return sendJson(res, 200, {
+        data: {
+          total_reports: Number(r.total_reports || 0),
+          in_progress: Number(r.in_progress || 0),
+          completed: Number(r.completed || 0),
+          total_students: Number(u.total_students || 0),
+        },
+      });
+    }
 
     // 1. Register (supports NIM-first for mahasiswa, or email for backward compatibility)
     if ((path === '/api/auth/register' || path === '/api/register') && method === 'POST') {
@@ -729,6 +763,85 @@ export default async function handler(req, res) {
       return sendJson(res, 200, {
         message: 'Terima kasih! Penilaian Anda berhasil disimpan.',
         data: formatReport(updated.rows[0], origin),
+      });
+    }
+
+    // 7b. Two-way report discussion comments (report owner or admin)
+    const commentsMatch = path.match(/^\/api\/reports\/(\d+)\/comments$/);
+    if (commentsMatch && (method === 'GET' || method === 'POST')) {
+      const reportId = Number(commentsMatch[1]);
+      const found = await db.query('SELECT id, user_id FROM reports WHERE id = $1 LIMIT 1', [reportId]);
+      if (found.rows.length === 0) {
+        return sendJson(res, 404, { message: 'Laporan tidak ditemukan.' });
+      }
+      const isOwner = Number(found.rows[0].user_id) === currentUser.id;
+      const isAdmin = currentUser.role === 'admin';
+      if (!isOwner && !isAdmin) {
+        return sendJson(res, 403, { message: 'Anda tidak memiliki akses ke diskusi laporan ini.' });
+      }
+
+      if (method === 'GET') {
+        const list = await db.query(
+          `SELECT c.id, c.report_id, c.user_id, c.message, c.created_at,
+                  u.name AS user_name, u.role AS user_role
+           FROM report_comments c
+           JOIN users u ON u.id = c.user_id
+           WHERE c.report_id = $1
+           ORDER BY c.created_at ASC, c.id ASC`,
+          [reportId]
+        );
+        return sendJson(res, 200, {
+          data: list.rows.map((c) => ({
+            id: Number(c.id),
+            report_id: Number(c.report_id),
+            user_id: Number(c.user_id),
+            message: c.message,
+            created_at: c.created_at,
+            user: {
+              id: Number(c.user_id),
+              name: c.user_name,
+              role: c.user_role,
+            },
+          })),
+        });
+      }
+
+      const body = await readJsonBody(req);
+      const message = String(body.message || '').trim();
+      if (!message) {
+        return sendJson(res, 422, { message: 'Pesan komentar tidak boleh kosong.' });
+      }
+      if (message.length > 1000) {
+        return sendJson(res, 422, { message: 'Komentar maksimal 1.000 karakter.' });
+      }
+
+      const inserted = await db.query(
+        `INSERT INTO report_comments (report_id, user_id, message, created_at)
+         VALUES ($1, $2, $3, NOW())
+         RETURNING id, report_id, user_id, message, created_at`,
+        [reportId, currentUser.id, message]
+      );
+
+      // Notify student when admin replies
+      if (isAdmin) {
+        await db.query('UPDATE reports SET admin_updated_at = NOW(), updated_at = NOW() WHERE id = $1', [reportId]);
+      }
+
+      const c = inserted.rows[0];
+      return sendJson(res, 201, {
+        message: 'Komentar terkirim.',
+        data: {
+          id: Number(c.id),
+          report_id: Number(c.report_id),
+          user_id: Number(c.user_id),
+          message: c.message,
+          created_at: c.created_at,
+          user: {
+            id: currentUser.id,
+            name: currentUser.name,
+            role: currentUser.role,
+          },
+        },
       });
     }
 

@@ -4,6 +4,7 @@ import { Badge } from '../common/Badge';
 import { ReportTimeline } from './ReportTimeline';
 import { UrgencyBadge } from './ReportUrgency';
 import { api } from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { REPORT_RATINGS, REPORT_STATUSES, REPORT_TYPES, formatUserIdentity, reportLocation } from '../../services/reportLabels';
 import {
@@ -17,18 +18,63 @@ import {
   CheckCircle2,
   Loader2,
   ExternalLink,
+  MessageSquare,
+  Send,
 } from 'lucide-react';
 
 export function ReportDetailModal({ isOpen, onClose, report, allowFeedback = false, onFeedbackSaved }) {
   const [rating, setRating] = useState(report?.student_rating || '');
   const [feedback, setFeedback] = useState(report?.student_feedback || '');
   const [savingFeedback, setSavingFeedback] = useState(false);
+
+  const [comments, setComments] = useState([]);
+  const [loadingComments, setLoadingComments] = useState(false);
+  const [newComment, setNewComment] = useState('');
+  const [sendingComment, setSendingComment] = useState(false);
+
+  const { user: currentUser } = useAuth();
   const { showToast } = useToast();
 
   useEffect(() => {
     setRating(report?.student_rating || '');
     setFeedback(report?.student_feedback || '');
-  }, [report]);
+    setNewComment('');
+    if (!isOpen || !report?.id) {
+      setComments([]);
+      return;
+    }
+    let cancelled = false;
+    setLoadingComments(true);
+    api.getReportComments(report.id)
+      .then((res) => {
+        if (!cancelled) setComments(res.data || []);
+      })
+      .catch(() => {
+        if (!cancelled) setComments([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingComments(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, report]);
+
+  const handleSendComment = async (e) => {
+    e.preventDefault();
+    const trimmed = newComment.trim();
+    if (!trimmed || sendingComment || !report?.id) return;
+    setSendingComment(true);
+    try {
+      const res = await api.addReportComment(report.id, trimmed);
+      setComments((prev) => [...prev, res.data]);
+      setNewComment('');
+    } catch (err) {
+      showToast(err.message || 'Gagal mengirim komentar.', 'error');
+    } finally {
+      setSendingComment(false);
+    }
+  };
 
   if (!report) return null;
   const location = reportLocation(report);
@@ -152,7 +198,7 @@ export function ReportDetailModal({ isOpen, onClose, report, allowFeedback = fal
             style={{
               padding: '14px',
               borderRadius: 'var(--radius-md)',
-              background: '#ffffff',
+              background: 'var(--bg-surface)',
               border: '1px solid var(--border-light)',
               fontSize: '0.92rem',
               color: 'var(--text-main)',
@@ -262,6 +308,66 @@ export function ReportDetailModal({ isOpen, onClose, report, allowFeedback = fal
             )}
           </div>
         ) : null}
+
+        {/* Two-Way Discussion Comments */}
+        <section className="comments-section">
+          <div className="comments-header">
+            <h4 className="comments-title">
+              <MessageSquare size={16} color="var(--primary-600)" /> Diskusi &amp; Tindak Lanjut ({comments.length})
+            </h4>
+          </div>
+
+          {loadingComments ? (
+            <p className="report-form-help" style={{ marginBottom: '12px' }}>Memuat diskusi...</p>
+          ) : comments.length === 0 ? (
+            <p className="report-form-help" style={{ marginBottom: '12px' }}>
+              Belum ada pesan. Gunakan kolom di bawah untuk berdiskusi langsung antara pelapor dan admin.
+            </p>
+          ) : (
+            <div className="comments-list">
+              {comments.map((c) => {
+                const isFromAdmin = c.user?.role === 'admin';
+                const isMe = c.user_id === currentUser?.id;
+                return (
+                  <div key={c.id} className={`comment-bubble ${isFromAdmin ? 'comment-admin' : ''}`}>
+                    <div className="comment-meta">
+                      <span className="comment-author">
+                        {c.user?.name || 'Pengguna'}
+                        {isMe && ' (Anda)'}
+                        <span className={`comment-role-tag ${isFromAdmin ? 'tag-admin' : 'tag-mhs'}`}>
+                          {isFromAdmin ? 'Admin' : 'Mahasiswa'}
+                        </span>
+                      </span>
+                      <span className="comment-time">{formatDate(c.created_at)}</span>
+                    </div>
+                    <div className="comment-body">{c.message}</div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          <form onSubmit={handleSendComment} className="comment-form">
+            <input
+              type="text"
+              className="form-control"
+              placeholder={currentUser?.role === 'admin' ? 'Tulis pertanyaan atau balasan untuk mahasiswa...' : 'Tulis balasan atau detail tambahan untuk petugas...'}
+              value={newComment}
+              onChange={(e) => setNewComment(e.target.value)}
+              maxLength={1000}
+              disabled={sendingComment}
+            />
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={sendingComment || !newComment.trim()}
+              style={{ height: '44px', flexShrink: 0 }}
+            >
+              {sendingComment ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />}
+              <span>Kirim</span>
+            </button>
+          </form>
+        </section>
 
         {/* Timestamps */}
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px', fontSize: '0.78rem', color: 'var(--text-muted)' }}>

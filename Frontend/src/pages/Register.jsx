@@ -9,6 +9,7 @@ import {
   Lock,
   Eye,
   EyeOff,
+  ArrowLeft,
   ArrowRight,
   Loader2,
 } from 'lucide-react';
@@ -82,6 +83,9 @@ export function Register() {
     <main className="auth-page">
       <div className="auth-card">
         <div className="auth-form-panel">
+          <Link to="/" className="auth-back-link">
+            <ArrowLeft size={14} /> Kembali ke Beranda
+          </Link>
           <div className="auth-brand-row">
             <div className="auth-brand-icon" aria-hidden="true">
               <Building2 size={24} />

@@ -5,6 +5,7 @@ import { useToast } from '../context/ToastContext';
 import { api } from '../services/api';
 import {
   Building2,
+  ArrowLeft,
   ArrowRight,
   Loader2,
   IdCard,
@@ -71,6 +72,9 @@ export function Login() {
     <main className="auth-page">
       <div className="auth-card">
         <div className="auth-form-panel">
+          <Link to="/" className="auth-back-link">
+            <ArrowLeft size={14} /> Kembali ke Beranda
+          </Link>
           <div className="auth-brand-row">
             <div className="auth-brand-icon" aria-hidden="true">
               <Building2 size={24} />

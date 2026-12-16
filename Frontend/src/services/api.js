@@ -61,6 +61,11 @@ export const api = {
     fetch(`${API_BASE_URL}/up`, { method: 'GET', mode: 'cors' }).catch(() => {});
   },
 
+  getPublicStats: () =>
+    request('/api/public/stats', {
+      method: 'GET',
+    }),
+
   // Auth & Profile
   login: (credentials) =>
     request('/api/auth/login', {
@@ -122,6 +127,17 @@ export const api = {
     request(`/api/reports/${id}/feedback`, {
       method: 'PATCH',
       body: JSON.stringify(payload),
+    }),
+
+  getReportComments: (id) =>
+    request(`/api/reports/${id}/comments`, {
+      method: 'GET',
+    }),
+
+  addReportComment: (id, message) =>
+    request(`/api/reports/${id}/comments`, {
+      method: 'POST',
+      body: JSON.stringify({ message }),
     }),
 
   // Admin Reports

@@ -1741,6 +1741,189 @@ textarea.form-control {
   }
 }
 
+.theme-toggle-btn {
+  width: 38px;
+  height: 38px;
+  padding: 0;
+}
+
+/* Dark Mode Palette & Component Overrides */
+[data-theme="dark"] {
+  --bg-page: #0b1120;
+  --bg-surface: #111827;
+  --bg-subtle: #1e293b;
+  --text-main: #f1f5f9;
+  --text-muted: #94a3b8;
+  --text-subtle: #64748b;
+  --border-light: #1e293b;
+  --border-strong: #334155;
+  --primary-50: rgba(79, 70, 229, 0.16);
+  --primary-100: rgba(99, 102, 241, 0.28);
+  --primary-700: #a5b4fc;
+  color-scheme: dark;
+}
+
+[data-theme="dark"] .navbar {
+  background: rgba(17, 24, 39, 0.9);
+}
+
+[data-theme="dark"] .data-table th {
+  background: #0f172a;
+}
+
+[data-theme="dark"] .data-table tr:hover td {
+  background: #1a2436;
+}
+
+[data-theme="dark"] .data-table tr.row-selected td {
+  background: rgba(79, 70, 229, 0.22);
+}
+
+[data-theme="dark"] .notif-dropdown,
+[data-theme="dark"] .modal-content,
+[data-theme="dark"] .feedback-box,
+[data-theme="dark"] .feedback-option-btn {
+  background: #111827;
+  color: #f1f5f9;
+}
+
+[data-theme="dark"] .form-control {
+  background: #0f172a;
+  color: #f8fafc;
+  border-color: #334155;
+}
+
+[data-theme="dark"] .btn-danger-outline {
+  background: transparent;
+  border-color: rgba(248, 113, 113, 0.45);
+  color: #fca5a5;
+}
+
+[data-theme="dark"] .btn-danger-outline:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.15);
+  color: #fecaca;
+}
+
+[data-theme="dark"] .toast {
+  background: #1e293b;
+  color: #f8fafc;
+}
+
+[data-theme="dark"] .auth-form-panel,
+[data-theme="dark"] .auth-card {
+  background: #111827;
+}
+
+[data-theme="dark"] .auth-input-wrap .form-control {
+  background: #0f172a;
+  border-color: #334155;
+  color: #f8fafc;
+}
+
+[data-theme="dark"] .auth-role-hint {
+  background: #1e293b;
+  color: #cbd5e1;
+}
+
+/* Two-Way Discussion Comments */
+.comments-section {
+  border-top: 1px solid var(--border-light);
+  padding-top: 18px;
+}
+
+.comments-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.comments-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.comments-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 240px;
+  overflow-y: auto;
+  margin-bottom: 12px;
+  padding-right: 4px;
+}
+
+.comment-bubble {
+  padding: 11px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border-light);
+  background: var(--bg-subtle);
+}
+
+.comment-bubble.comment-admin {
+  background: var(--primary-50);
+  border-color: var(--primary-100);
+}
+
+.comment-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+  font-size: 0.77rem;
+}
+
+.comment-author {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.comment-role-tag {
+  font-size: 0.67rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 1px 7px;
+  border-radius: 999px;
+}
+
+.comment-role-tag.tag-admin {
+  background: #ffe4e6;
+  color: #be123c;
+}
+
+.comment-role-tag.tag-mhs {
+  background: #e0e7ff;
+  color: #3730a3;
+}
+
+.comment-time {
+  color: var(--text-subtle);
+  font-size: 0.73rem;
+}
+
+.comment-body {
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: var(--text-main);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.comment-form {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
 /* ==========================================================================
    Responsive Breakpoints
    ========================================================================== */
