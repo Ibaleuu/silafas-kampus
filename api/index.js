@@ -532,7 +532,8 @@ export default async function handler(req, res) {
     if (path === '/api/user/profile' && method === 'PATCH') {
       const body = await readJsonBody(req);
       const name = String(body.name || '').trim();
-      const hasNim = Object.hasOwn(body, 'nim');
+      const isStudent = currentUser.role !== 'admin';
+      const hasNim = isStudent && Object.hasOwn(body, 'nim');
       const rawNim = hasNim ? String(body.nim || '').replace(/\s+/g, '') : undefined;
 
       if (!name || name.length > 255) {
@@ -555,7 +556,7 @@ export default async function handler(req, res) {
         }
       }
 
-      const nextNim = hasNim ? (rawNim || null) : currentUser.nim;
+      const nextNim = isStudent ? (hasNim ? (rawNim || null) : currentUser.nim) : null;
       const updated = await db.query(
         `UPDATE users SET name = $1, nim = $2, updated_at = NOW() WHERE id = $3
          RETURNING id, name, nim, email, role`,

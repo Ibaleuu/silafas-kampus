@@ -8,6 +8,7 @@ import { User, Lock, ShieldCheck, GraduationCap, Eye, EyeOff, Loader2, Save, Key
 export function Profile() {
   const { user, updateUser } = useAuth();
   const { showToast } = useToast();
+  const isAdmin = user?.role === 'admin';
 
   const [name, setName] = useState(user?.name || '');
   const [nim, setNim] = useState(user?.nim || '');
@@ -28,13 +29,16 @@ export function Profile() {
       return;
     }
     const cleanNim = nim.replace(/\s+/g, '');
-    if (cleanNim && !/^\d{6,20}$/.test(cleanNim)) {
+    if (!isAdmin && cleanNim && !/^\d{6,20}$/.test(cleanNim)) {
       showToast('NIM harus berupa angka 6 sampai 20 digit.', 'error');
       return;
     }
     setSavingProfile(true);
     try {
-      const res = await api.updateProfile({ name: name.trim(), nim: cleanNim || null });
+      const payload = isAdmin
+        ? { name: name.trim() }
+        : { name: name.trim(), nim: cleanNim || null };
+      const res = await api.updateProfile(payload);
       updateUser(res.user);
       showToast(res.message || 'Profil berhasil diperbarui.', 'success');
     } catch (err) {
@@ -79,8 +83,6 @@ export function Profile() {
     }
   };
 
-  const isAdmin = user?.role === 'admin';
-
   return (
     <div className="page-container" style={{ maxWidth: '880px' }}>
       <div className="admin-page-head">
@@ -121,44 +123,56 @@ export function Profile() {
               />
             </div>
 
-            <div className="form-group">
-              <label className="form-label" htmlFor="profile-nim">
-                NIM (Nomor Induk Mahasiswa)
-              </label>
-              <input
-                id="profile-nim"
-                type="text"
-                inputMode="numeric"
-                className="form-control"
-                placeholder="Contoh: 2344190009"
-                value={nim}
-                onChange={(e) => setNim(e.target.value.replace(/[^\d]/g, ''))}
-                maxLength={20}
-                disabled={savingProfile}
-              />
-              <p className="report-form-help" style={{ marginTop: '6px' }}>
-                Setelah NIM disimpan, Anda dapat langsung masuk ke SILAFAS menggunakan NIM ini.
-              </p>
-            </div>
-
-            {user?.email && !isSyntheticNimEmail(user.email) && (
+            {!isAdmin && (
               <div className="form-group">
-                <label className="form-label" htmlFor="profile-email">Alamat Email</label>
+                <label className="form-label" htmlFor="profile-nim">
+                  NIM (Nomor Induk Mahasiswa)
+                </label>
+                <input
+                  id="profile-nim"
+                  type="text"
+                  inputMode="numeric"
+                  className="form-control"
+                  placeholder="Contoh: 2344190009"
+                  value={nim}
+                  onChange={(e) => setNim(e.target.value.replace(/[^\d]/g, ''))}
+                  maxLength={20}
+                  disabled={savingProfile}
+                />
+                <p className="report-form-help" style={{ marginTop: '6px' }}>
+                  Setelah NIM disimpan, Anda dapat langsung masuk ke SILAFAS menggunakan NIM ini.
+                </p>
+              </div>
+            )}
+
+            {(isAdmin || (user?.email && !isSyntheticNimEmail(user.email))) && (
+              <div className="form-group">
+                <label className="form-label" htmlFor="profile-email">
+                  {isAdmin ? 'Alamat Email Admin' : 'Alamat Email'}
+                </label>
                 <input
                   id="profile-email"
                   type="email"
                   className="form-control"
-                  value={user.email}
+                  value={user?.email || ''}
                   disabled
                   style={{ background: 'var(--bg-subtle)', color: 'var(--text-muted)' }}
                 />
+                {isAdmin && (
+                  <p className="report-form-help" style={{ marginTop: '6px' }}>
+                    Akun Admin menggunakan email untuk masuk ke sistem.
+                  </p>
+                )}
               </div>
             )}
 
             <button
               type="submit"
               className="btn btn-primary"
-              disabled={savingProfile || (name.trim() === (user?.name || '') && nim.trim() === (user?.nim || ''))}
+              disabled={
+                savingProfile ||
+                (name.trim() === (user?.name || '') && (isAdmin || nim.trim() === (user?.nim || '')))
+              }
             >
               {savingProfile ? (
                 <>
