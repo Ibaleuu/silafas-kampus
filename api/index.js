@@ -90,6 +90,8 @@ async function ensureDatabaseReady() {
       `);
 
       // Idempotent upgrades for existing databases
+      await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS nim VARCHAR(50) NULL;`);
+      await db.query(`CREATE UNIQUE INDEX IF NOT EXISTS users_nim_unique ON users (nim) WHERE nim IS NOT NULL;`);
       await db.query(`ALTER TABLE reports ADD COLUMN IF NOT EXISTS resolution_photo_mime VARCHAR(100) NULL;`);
       await db.query(`ALTER TABLE reports ADD COLUMN IF NOT EXISTS resolution_photo_data TEXT NULL;`);
       await db.query(`ALTER TABLE reports ADD COLUMN IF NOT EXISTS admin_updated_at TIMESTAMP NULL;`);
@@ -151,7 +153,7 @@ const REPORT_JOIN_COLS = `
   (r.resolution_photo_data IS NOT NULL) AS has_resolution_photo,
   r.status, r.admin_note, r.admin_updated_at, r.urgency, r.student_rating, r.student_feedback,
   r.created_at, r.updated_at,
-  u.name AS user_name, u.email AS user_email
+  u.name AS user_name, u.nim AS user_nim, u.email AS user_email
 `;
 
 function formatReport(row, origin, includeUser = false) {
@@ -187,6 +189,7 @@ function formatReport(row, origin, includeUser = false) {
       ? {
           id: Number(row.user_id),
           name: row.user_name,
+          nim: row.user_nim || null,
           email: row.user_email,
         }
       : null;
@@ -291,12 +294,12 @@ async function authenticate(req) {
   const params = tokenId && /^\d+$/.test(tokenId) ? [hashedToken, Number(tokenId)] : [hashedToken];
   const query =
     params.length === 2
-      ? `SELECT u.id, u.name, u.email, u.role, t.id AS token_id
+      ? `SELECT u.id, u.name, u.nim, u.email, u.role, t.id AS token_id
          FROM personal_access_tokens t
          JOIN users u ON u.id = t.tokenable_id
          WHERE t.token = $1 AND t.id = $2
          LIMIT 1`
-      : `SELECT u.id, u.name, u.email, u.role, t.id AS token_id
+      : `SELECT u.id, u.name, u.nim, u.email, u.role, t.id AS token_id
          FROM personal_access_tokens t
          JOIN users u ON u.id = t.tokenable_id
          WHERE t.token = $1
@@ -311,6 +314,7 @@ async function authenticate(req) {
   return {
     id: Number(row.id),
     name: row.name,
+    nim: row.nim || null,
     email: row.email,
     role: row.role,
   };
@@ -355,17 +359,22 @@ export default async function handler(req, res) {
     await ensureDatabaseReady();
     const db = getPool();
 
-    // 1. Register
+    // 1. Register (supports NIM-first for mahasiswa, or email for backward compatibility)
     if ((path === '/api/auth/register' || path === '/api/register') && method === 'POST') {
       const body = await readJsonBody(req);
       const name = String(body.name || '').trim();
-      const email = String(body.email || '').trim().toLowerCase();
+      const rawNim = String(body.nim || '').replace(/\s+/g, '');
+      const rawEmail = String(body.email || '').trim().toLowerCase();
       const password = String(body.password || '');
 
       const errors = {};
       if (!name || name.length > 255) errors.name = ['Nama lengkap wajib diisi (maksimal 255 karakter).'];
-      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 255) {
-        errors.email = ['Format email tidak valid.'];
+      if (rawNim) {
+        if (!/^\d{6,20}$/.test(rawNim)) {
+          errors.nim = ['NIM harus berupa angka 6 sampai 20 digit (contoh: 2344190009).'];
+        }
+      } else if (!rawEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail) || rawEmail.length > 255) {
+        errors.nim = ['NIM wajib diisi (6–20 digit angka).'];
       }
       if (!password || password.length < 8) {
         errors.password = ['Password minimal 8 karakter.'];
@@ -375,50 +384,64 @@ export default async function handler(req, res) {
         return sendJson(res, 422, { message: Object.values(errors)[0][0], errors });
       }
 
-      const dup = await db.query('SELECT id FROM users WHERE LOWER(email) = $1 LIMIT 1', [email]);
-      if (dup.rows.length > 0) {
+      const finalNim = rawNim || null;
+      const finalEmail = rawEmail || `${rawNim}@nim.silafas.ac.id`;
+
+      if (finalNim) {
+        const dupNim = await db.query('SELECT id FROM users WHERE nim = $1 LIMIT 1', [finalNim]);
+        if (dupNim.rows.length > 0) {
+          return sendJson(res, 422, {
+            message: 'NIM sudah terdaftar. Silakan langsung masuk dengan NIM tersebut.',
+            errors: { nim: ['NIM sudah terdaftar.'] },
+          });
+        }
+      }
+
+      const dupEmail = await db.query('SELECT id FROM users WHERE LOWER(email) = $1 LIMIT 1', [finalEmail]);
+      if (dupEmail.rows.length > 0) {
         return sendJson(res, 422, {
-          message: 'Email sudah terdaftar. Silakan gunakan email lain atau langsung masuk.',
-          errors: { email: ['Email sudah terdaftar.'] },
+          message: 'Akun sudah terdaftar. Silakan langsung masuk.',
+          errors: { email: ['Akun sudah terdaftar.'] },
         });
       }
 
       const passwordHash = await bcrypt.hash(password, 10);
       const inserted = await db.query(
-        `INSERT INTO users (name, email, password, role, created_at, updated_at)
-         VALUES ($1, $2, $3, 'mahasiswa', NOW(), NOW())
-         RETURNING id, name, email, role`,
-        [name, email, passwordHash]
+        `INSERT INTO users (name, nim, email, password, role, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, 'mahasiswa', NOW(), NOW())
+         RETURNING id, name, nim, email, role`,
+        [name, finalNim, finalEmail, passwordHash]
       );
       const user = inserted.rows[0];
 
       return sendJson(res, 201, {
-        message: 'Registrasi berhasil.',
+        message: 'Registrasi berhasil! Silakan masuk dengan NIM Anda.',
         data: {
           id: Number(user.id),
           name: user.name,
+          nim: user.nim || null,
           email: user.email,
           role: user.role,
         },
       });
     }
 
-    // 2. Login
+    // 2. Login (accepts NIM or Email)
     if (path === '/api/auth/login' && method === 'POST') {
       const body = await readJsonBody(req);
-      const email = String(body.email || '').trim().toLowerCase();
+      const identifier = String(body.identifier || body.nim || body.email || '').trim();
       const password = String(body.password || '');
 
-      if (!email || !password) {
-        return sendJson(res, 422, { message: 'Email dan password wajib diisi.' });
+      if (!identifier || !password) {
+        return sendJson(res, 422, { message: 'NIM / Email dan kata sandi wajib diisi.' });
       }
 
       const result = await db.query(
-        'SELECT id, name, email, password, role FROM users WHERE LOWER(email) = $1 LIMIT 1',
-        [email]
+        'SELECT id, name, nim, email, password, role FROM users WHERE nim = $1 OR LOWER(email) = LOWER($1) LIMIT 1',
+        [identifier]
       );
       if (result.rows.length === 0) {
-        return sendJson(res, 401, { message: 'Email atau password salah.' });
+        return sendJson(res, 401, { message: 'NIM / Email atau kata sandi salah.' });
       }
 
       const user = result.rows[0];
@@ -427,7 +450,7 @@ export default async function handler(req, res) {
         : user.password;
       const valid = await bcrypt.compare(password, normalizedHash);
       if (!valid) {
-        return sendJson(res, 401, { message: 'Email atau password salah.' });
+        return sendJson(res, 401, { message: 'NIM / Email atau kata sandi salah.' });
       }
 
       const plainToken = crypto.randomBytes(24).toString('hex');
@@ -447,6 +470,7 @@ export default async function handler(req, res) {
         user: {
           id: Number(user.id),
           name: user.name,
+          nim: user.nim || null,
           email: user.email,
           role: user.role,
         },
@@ -504,10 +528,13 @@ export default async function handler(req, res) {
       return sendJson(res, 200, currentUser);
     }
 
-    // 4b. Update own profile name
+    // 4b. Update own profile name & optional NIM
     if (path === '/api/user/profile' && method === 'PATCH') {
       const body = await readJsonBody(req);
       const name = String(body.name || '').trim();
+      const hasNim = Object.hasOwn(body, 'nim');
+      const rawNim = hasNim ? String(body.nim || '').replace(/\s+/g, '') : undefined;
+
       if (!name || name.length > 255) {
         return sendJson(res, 422, {
           message: 'Nama lengkap wajib diisi (maksimal 255 karakter).',
@@ -515,10 +542,24 @@ export default async function handler(req, res) {
         });
       }
 
+      if (hasNim && rawNim && !/^\d{6,20}$/.test(rawNim)) {
+        return sendJson(res, 422, {
+          message: 'NIM harus berupa angka 6 sampai 20 digit (contoh: 2344190009).',
+        });
+      }
+
+      if (hasNim && rawNim) {
+        const dup = await db.query('SELECT id FROM users WHERE nim = $1 AND id <> $2 LIMIT 1', [rawNim, currentUser.id]);
+        if (dup.rows.length > 0) {
+          return sendJson(res, 422, { message: 'NIM tersebut sudah digunakan oleh akun lain.' });
+        }
+      }
+
+      const nextNim = hasNim ? (rawNim || null) : currentUser.nim;
       const updated = await db.query(
-        `UPDATE users SET name = $1, updated_at = NOW() WHERE id = $2
-         RETURNING id, name, email, role`,
-        [name, currentUser.id]
+        `UPDATE users SET name = $1, nim = $2, updated_at = NOW() WHERE id = $3
+         RETURNING id, name, nim, email, role`,
+        [name, nextNim, currentUser.id]
       );
       const user = updated.rows[0];
       return sendJson(res, 200, {
@@ -526,6 +567,7 @@ export default async function handler(req, res) {
         user: {
           id: Number(user.id),
           name: user.name,
+          nim: user.nim || null,
           email: user.email,
           role: user.role,
         },
@@ -1006,11 +1048,11 @@ export default async function handler(req, res) {
       }
 
       const result = await db.query(
-        `SELECT u.id, u.name, u.email, u.role, u.created_at,
+        `SELECT u.id, u.name, u.nim, u.email, u.role, u.created_at,
                 COUNT(r.id)::int AS reports_count
          FROM users u
          LEFT JOIN reports r ON r.user_id = u.id
-         ${whereClause}
+         ${whereClause ? 'WHERE u.name ILIKE $1 OR u.email ILIKE $1 OR u.nim ILIKE $1' : ''}
          GROUP BY u.id
          ORDER BY u.created_at DESC, u.id DESC`,
         values
@@ -1021,6 +1063,7 @@ export default async function handler(req, res) {
         data: result.rows.map((u) => ({
           id: Number(u.id),
           name: u.name,
+          nim: u.nim || null,
           email: u.email,
           role: u.role,
           reports_count: Number(u.reports_count || 0),
@@ -1029,41 +1072,54 @@ export default async function handler(req, res) {
       });
     }
 
-    // 14. Admin: Create new user (Admin or Mahasiswa)
+    // 14. Admin: Create new user (Admin with Email, or Mahasiswa with NIM/Email)
     if (path === '/api/admin/users' && method === 'POST') {
       if (currentUser.role !== 'admin') {
         return sendJson(res, 403, { message: 'Akses khusus admin.' });
       }
       const body = await readJsonBody(req);
       const name = String(body.name || '').trim();
-      const email = String(body.email || '').trim().toLowerCase();
+      const rawNim = String(body.nim || '').replace(/\s+/g, '');
+      const rawEmail = String(body.email || '').trim().toLowerCase();
       const password = String(body.password || '');
       const role = String(body.role || 'admin').trim();
 
       if (!name || name.length > 255) {
         return sendJson(res, 422, { message: 'Nama lengkap wajib diisi.' });
       }
-      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-        return sendJson(res, 422, { message: 'Format email tidak valid.' });
+      if (!ROLES.includes(role)) {
+        return sendJson(res, 422, { message: 'Peran pengguna tidak valid.' });
+      }
+      if (rawNim && !/^\d{6,20}$/.test(rawNim)) {
+        return sendJson(res, 422, { message: 'NIM harus berupa angka 6 sampai 20 digit.' });
+      }
+      if (!rawNim && (!rawEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail))) {
+        return sendJson(res, 422, { message: role === 'mahasiswa' ? 'NIM wajib diisi (6–20 digit angka).' : 'Format email tidak valid.' });
       }
       if (!password || password.length < 8) {
         return sendJson(res, 422, { message: 'Password minimal 8 karakter.' });
       }
-      if (!ROLES.includes(role)) {
-        return sendJson(res, 422, { message: 'Peran pengguna tidak valid.' });
-      }
 
-      const dup = await db.query('SELECT id FROM users WHERE LOWER(email) = $1 LIMIT 1', [email]);
+      const finalNim = rawNim || null;
+      const finalEmail = rawEmail || `${rawNim}@nim.silafas.ac.id`;
+
+      if (finalNim) {
+        const dupNim = await db.query('SELECT id FROM users WHERE nim = $1 LIMIT 1', [finalNim]);
+        if (dupNim.rows.length > 0) {
+          return sendJson(res, 422, { message: 'NIM sudah terdaftar di sistem.' });
+        }
+      }
+      const dup = await db.query('SELECT id FROM users WHERE LOWER(email) = $1 LIMIT 1', [finalEmail]);
       if (dup.rows.length > 0) {
         return sendJson(res, 422, { message: 'Email sudah terdaftar di sistem.' });
       }
 
       const hash = await bcrypt.hash(password, 10);
       const inserted = await db.query(
-        `INSERT INTO users (name, email, password, role, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, NOW(), NOW())
-         RETURNING id, name, email, role, created_at`,
-        [name, email, hash, role]
+        `INSERT INTO users (name, nim, email, password, role, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, NOW(), NOW())
+         RETURNING id, name, nim, email, role, created_at`,
+        [name, finalNim, finalEmail, hash, role]
       );
       const u = inserted.rows[0];
       return sendJson(res, 201, {
@@ -1071,6 +1127,7 @@ export default async function handler(req, res) {
         data: {
           id: Number(u.id),
           name: u.name,
+          nim: u.nim || null,
           email: u.email,
           role: u.role,
           reports_count: 0,

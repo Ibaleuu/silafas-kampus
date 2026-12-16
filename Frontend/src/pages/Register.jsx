@@ -5,7 +5,7 @@ import { useToast } from '../context/ToastContext';
 import {
   Building2,
   User,
-  Mail,
+  IdCard,
   Lock,
   Eye,
   EyeOff,
@@ -18,7 +18,7 @@ import './Login.css';
 export function Register() {
   const [formData, setFormData] = useState({
     name: '',
-    email: '',
+    nim: '',
     password: '',
     password_confirmation: '',
   });
@@ -37,20 +37,21 @@ export function Register() {
   const validate = () => {
     const errs = {};
     if (!formData.name.trim()) errs.name = 'Nama lengkap wajib diisi.';
-    if (!formData.email.trim()) {
-      errs.email = 'Email wajib diisi.';
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
-      errs.email = 'Format email tidak valid.';
+    const cleanNim = formData.nim.replace(/\s+/g, '');
+    if (!cleanNim) {
+      errs.nim = 'NIM wajib diisi.';
+    } else if (!/^\d{6,20}$/.test(cleanNim)) {
+      errs.nim = 'NIM harus berupa angka 6 sampai 20 digit (contoh: 2344190009).';
     }
 
     if (!formData.password) {
-      errs.password = 'Password wajib diisi.';
+      errs.password = 'Kata sandi wajib diisi.';
     } else if (formData.password.length < 8) {
-      errs.password = 'Password minimal 8 karakter.';
+      errs.password = 'Kata sandi minimal 8 karakter.';
     }
 
     if (formData.password !== formData.password_confirmation) {
-      errs.password_confirmation = 'Konfirmasi password tidak cocok.';
+      errs.password_confirmation = 'Konfirmasi kata sandi tidak cocok.';
     }
 
     setErrors(errs);
@@ -64,14 +65,14 @@ export function Register() {
     setLoading(true);
     try {
       const res = await api.register({
-        name: formData.name,
-        email: formData.email,
+        name: formData.name.trim(),
+        nim: formData.nim.replace(/\s+/g, ''),
         password: formData.password,
       });
-      showToast(res.message || 'Pendaftaran berhasil! Silakan masuk dengan akun baru Anda.', 'success');
+      showToast(res.message || 'Pendaftaran berhasil! Silakan masuk menggunakan NIM Anda.', 'success');
       navigate('/login');
     } catch (err) {
-      showToast(err.message || 'Registrasi gagal. Coba gunakan email lain.', 'error');
+      showToast(err.message || 'Registrasi gagal. Periksa kembali NIM Anda.', 'error');
     } finally {
       setLoading(false);
     }
@@ -123,28 +124,31 @@ export function Register() {
             </div>
 
             <div className="form-group">
-              <label className="form-label" htmlFor="reg-email">
-                Alamat Email <span className="required">*</span>
+              <label className="form-label" htmlFor="reg-nim">
+                NIM (Nomor Induk Mahasiswa) <span className="required">*</span>
               </label>
               <div className="auth-input-wrap">
                 <span className="auth-input-icon" aria-hidden="true">
-                  <Mail size={17} />
+                  <IdCard size={17} />
                 </span>
                 <input
-                  id="reg-email"
-                  type="email"
-                  autoComplete="email"
-                  className={`form-control ${errors.email ? 'error' : ''}`}
-                  placeholder="fauzan@student.kampus.ac.id"
-                  value={formData.email}
+                  id="reg-nim"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="username"
+                  maxLength={20}
+                  className={`form-control ${errors.nim ? 'error' : ''}`}
+                  placeholder="Contoh: 2344190009"
+                  value={formData.nim}
                   onChange={(e) => {
-                    setFormData({ ...formData, email: e.target.value });
-                    if (errors.email) setErrors({ ...errors, email: '' });
+                    const digitsOnly = e.target.value.replace(/[^\d]/g, '');
+                    setFormData({ ...formData, nim: digitsOnly });
+                    if (errors.nim) setErrors({ ...errors, nim: '' });
                   }}
                   disabled={loading}
                 />
               </div>
-              {errors.email && <div className="form-error-msg">{errors.email}</div>}
+              {errors.nim && <div className="form-error-msg">{errors.nim}</div>}
             </div>
 
             <div className="form-group">

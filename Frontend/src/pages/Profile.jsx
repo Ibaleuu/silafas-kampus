@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { api } from '../services/api';
+import { isSyntheticNimEmail } from '../services/reportLabels';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { User, Lock, ShieldCheck, GraduationCap, Eye, EyeOff, Loader2, Save, KeyRound } from 'lucide-react';
@@ -9,6 +10,7 @@ export function Profile() {
   const { showToast } = useToast();
 
   const [name, setName] = useState(user?.name || '');
+  const [nim, setNim] = useState(user?.nim || '');
   const [savingProfile, setSavingProfile] = useState(false);
 
   const [currentPassword, setCurrentPassword] = useState('');
@@ -25,9 +27,14 @@ export function Profile() {
       showToast('Nama lengkap tidak boleh kosong.', 'error');
       return;
     }
+    const cleanNim = nim.replace(/\s+/g, '');
+    if (cleanNim && !/^\d{6,20}$/.test(cleanNim)) {
+      showToast('NIM harus berupa angka 6 sampai 20 digit.', 'error');
+      return;
+    }
     setSavingProfile(true);
     try {
-      const res = await api.updateProfile({ name: name.trim() });
+      const res = await api.updateProfile({ name: name.trim(), nim: cleanNim || null });
       updateUser(res.user);
       showToast(res.message || 'Profil berhasil diperbarui.', 'success');
     } catch (err) {
@@ -115,24 +122,43 @@ export function Profile() {
             </div>
 
             <div className="form-group">
-              <label className="form-label" htmlFor="profile-email">Alamat Email</label>
+              <label className="form-label" htmlFor="profile-nim">
+                NIM (Nomor Induk Mahasiswa)
+              </label>
               <input
-                id="profile-email"
-                type="email"
+                id="profile-nim"
+                type="text"
+                inputMode="numeric"
                 className="form-control"
-                value={user?.email || ''}
-                disabled
-                style={{ background: 'var(--bg-subtle)', color: 'var(--text-muted)' }}
+                placeholder="Contoh: 2344190009"
+                value={nim}
+                onChange={(e) => setNim(e.target.value.replace(/[^\d]/g, ''))}
+                maxLength={20}
+                disabled={savingProfile}
               />
               <p className="report-form-help" style={{ marginTop: '6px' }}>
-                Email digunakan sebagai identitas login dan tidak dapat diubah.
+                Setelah NIM disimpan, Anda dapat langsung masuk ke SILAFAS menggunakan NIM ini.
               </p>
             </div>
+
+            {user?.email && !isSyntheticNimEmail(user.email) && (
+              <div className="form-group">
+                <label className="form-label" htmlFor="profile-email">Alamat Email</label>
+                <input
+                  id="profile-email"
+                  type="email"
+                  className="form-control"
+                  value={user.email}
+                  disabled
+                  style={{ background: 'var(--bg-subtle)', color: 'var(--text-muted)' }}
+                />
+              </div>
+            )}
 
             <button
               type="submit"
               className="btn btn-primary"
-              disabled={savingProfile || name.trim() === (user?.name || '')}
+              disabled={savingProfile || (name.trim() === (user?.name || '') && nim.trim() === (user?.nim || ''))}
             >
               {savingProfile ? (
                 <>
@@ -140,7 +166,7 @@ export function Profile() {
                 </>
               ) : (
                 <>
-                  <Save size={16} /> Simpan Nama
+                  <Save size={16} /> Simpan Profil
                 </>
               )}
             </button>

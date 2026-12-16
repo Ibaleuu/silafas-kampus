@@ -7,6 +7,7 @@ import {
   REPORT_RATINGS,
   REPORT_STATUSES,
   REPORT_TYPES,
+  formatUserIdentity,
   matchesPeriod,
   reportLocation,
 } from '../services/reportLabels';
@@ -152,6 +153,7 @@ export function AdminDashboard() {
       r.ruangan?.toLowerCase().includes(q) ||
       r.description?.toLowerCase().includes(q) ||
       r.user?.name?.toLowerCase().includes(q) ||
+      r.user?.nim?.toLowerCase().includes(q) ||
       r.user?.email?.toLowerCase().includes(q);
     return matchesType && matchesStatus && matchesBuilding && matchesTime && matchesSearch;
   });
@@ -177,7 +179,7 @@ export function AdminDashboard() {
       'No',
       'ID',
       'Pelapor',
-      'Email Pelapor',
+      'NIM / Email Pelapor',
       'Jenis',
       'Kategori',
       'Lokasi',
@@ -194,7 +196,7 @@ export function AdminDashboard() {
       i + 1,
       r.id,
       r.user?.name || 'Mahasiswa',
-      r.user?.email || '-',
+      formatUserIdentity(r.user),
       REPORT_TYPES[r.type || 'facility'],
       r.category,
       reportLocation(r) || '-',
@@ -289,7 +291,7 @@ export function AdminDashboard() {
                 className="form-control"
                 style={{ paddingLeft: '40px' }}
                 aria-label="Cari laporan mahasiswa"
-                placeholder="Cari pelapor, kategori, atau isi"
+                placeholder="Cari pelapor, NIM, kategori, atau isi"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
@@ -499,7 +501,7 @@ export function AdminDashboard() {
                           <div style={{ minWidth: 0 }}>
                             <div style={{ fontWeight: 600, fontSize: '0.86rem' }}>{report.user?.name || 'Mahasiswa'}</div>
                             <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)' }}>
-                              {report.user?.email || '-'}
+                              {formatUserIdentity(report.user)}
                             </div>
                           </div>
                         </div>

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { api } from '../services/api';
+import { formatUserIdentity } from '../services/reportLabels';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import {
@@ -33,7 +34,7 @@ export function AdminUsers() {
   const [updatingRoleId, setUpdatingRoleId] = useState(null);
 
   const [showCreateModal, setShowCreateModal] = useState(false);
-  const [newUser, setNewUser] = useState({ name: '', email: '', password: '', role: 'admin' });
+  const [newUser, setNewUser] = useState({ name: '', nim: '', email: '', password: '', role: 'admin' });
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState('');
 
@@ -63,8 +64,20 @@ export function AdminUsers() {
   const handleCreateUser = async (e) => {
     e.preventDefault();
     setCreateError('');
-    if (!newUser.name.trim() || !newUser.email.trim()) {
-      setCreateError('Nama dan email wajib diisi.');
+    const isMhs = newUser.role === 'mahasiswa';
+    const cleanNim = newUser.nim.replace(/\s+/g, '');
+
+    if (!newUser.name.trim()) {
+      setCreateError('Nama lengkap wajib diisi.');
+      return;
+    }
+    if (isMhs) {
+      if (!/^\d{6,20}$/.test(cleanNim)) {
+        setCreateError('NIM harus berupa angka 6 sampai 20 digit (contoh: 2344190009).');
+        return;
+      }
+    } else if (!newUser.email.trim()) {
+      setCreateError('Email admin wajib diisi.');
       return;
     }
     if (newUser.password.length < 8) {
@@ -75,14 +88,14 @@ export function AdminUsers() {
     try {
       const res = await api.createAdminUser({
         name: newUser.name.trim(),
-        email: newUser.email.trim(),
+        ...(isMhs ? { nim: cleanNim } : { email: newUser.email.trim() }),
         password: newUser.password,
         role: newUser.role,
       });
       setUsers((prev) => [res.data, ...prev]);
       showToast(res.message || 'Akun berhasil ditambahkan.', 'success');
       setShowCreateModal(false);
-      setNewUser({ name: '', email: '', password: '', role: 'admin' });
+      setNewUser({ name: '', nim: '', email: '', password: '', role: 'admin' });
     } catch (err) {
       setCreateError(err.message || 'Gagal membuat akun baru.');
     } finally {
@@ -160,6 +173,7 @@ export function AdminUsers() {
     if (!q) return true;
     return (
       u.name?.toLowerCase().includes(q) ||
+      u.nim?.toLowerCase().includes(q) ||
       u.email?.toLowerCase().includes(q) ||
       u.role?.toLowerCase().includes(q)
     );
@@ -230,7 +244,7 @@ export function AdminUsers() {
                 className="form-control"
                 style={{ paddingLeft: '40px' }}
                 aria-label="Cari pengguna"
-                placeholder="Cari nama atau email pengguna"
+                placeholder="Cari nama, NIM, atau email pengguna"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
@@ -307,7 +321,7 @@ export function AdminUsers() {
                               {account.name}
                             </div>
                             <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                              {account.email}
+                              {formatUserIdentity(account)}
                             </div>
                           </div>
                         </div>
@@ -395,30 +409,60 @@ export function AdminUsers() {
             <form onSubmit={handleCreateUser}>
               <div className="modal-body">
                 <div className="form-group">
+                  <label className="form-label" htmlFor="new-user-role">Peran Akun</label>
+                  <select
+                    id="new-user-role"
+                    className="form-control"
+                    value={newUser.role}
+                    onChange={(e) => setNewUser({ ...newUser, role: e.target.value })}
+                    disabled={creating}
+                  >
+                    <option value="admin">Admin (Petugas Kampus)</option>
+                    <option value="mahasiswa">Mahasiswa (Pakai NIM)</option>
+                  </select>
+                </div>
+                <div className="form-group">
                   <label className="form-label" htmlFor="new-user-name">Nama Lengkap <span className="required">*</span></label>
                   <input
                     id="new-user-name"
                     type="text"
                     className="form-control"
-                    placeholder="Contoh: Petugas Sarpras"
+                    placeholder={newUser.role === 'mahasiswa' ? 'Contoh: Muhammad Iqbal' : 'Contoh: Petugas Sarpras'}
                     value={newUser.name}
                     onChange={(e) => setNewUser({ ...newUser, name: e.target.value })}
                     disabled={creating}
                   />
                 </div>
-                <div className="form-group">
-                  <label className="form-label" htmlFor="new-user-email">Alamat Email <span className="required">*</span></label>
-                  <input
-                    id="new-user-email"
-                    type="email"
-                    className="form-control"
-                    placeholder="petugas@silafas.ac.id"
-                    value={newUser.email}
-                    onChange={(e) => setNewUser({ ...newUser, email: e.target.value })}
-                    disabled={creating}
-                  />
-                </div>
-                <div className="form-group">
+                {newUser.role === 'mahasiswa' ? (
+                  <div className="form-group">
+                    <label className="form-label" htmlFor="new-user-nim">NIM <span className="required">*</span></label>
+                    <input
+                      id="new-user-nim"
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={20}
+                      className="form-control"
+                      placeholder="Contoh: 2344190009"
+                      value={newUser.nim}
+                      onChange={(e) => setNewUser({ ...newUser, nim: e.target.value.replace(/[^\d]/g, '') })}
+                      disabled={creating}
+                    />
+                  </div>
+                ) : (
+                  <div className="form-group">
+                    <label className="form-label" htmlFor="new-user-email">Alamat Email Admin <span className="required">*</span></label>
+                    <input
+                      id="new-user-email"
+                      type="email"
+                      className="form-control"
+                      placeholder="petugas@silafas.ac.id"
+                      value={newUser.email}
+                      onChange={(e) => setNewUser({ ...newUser, email: e.target.value })}
+                      disabled={creating}
+                    />
+                  </div>
+                )}
+                <div className="form-group" style={{ marginBottom: 0 }}>
                   <label className="form-label" htmlFor="new-user-pw">Kata Sandi <span className="required">*</span></label>
                   <input
                     id="new-user-pw"
@@ -429,19 +473,6 @@ export function AdminUsers() {
                     onChange={(e) => setNewUser({ ...newUser, password: e.target.value })}
                     disabled={creating}
                   />
-                </div>
-                <div className="form-group" style={{ marginBottom: 0 }}>
-                  <label className="form-label" htmlFor="new-user-role">Peran Akun</label>
-                  <select
-                    id="new-user-role"
-                    className="form-control"
-                    value={newUser.role}
-                    onChange={(e) => setNewUser({ ...newUser, role: e.target.value })}
-                    disabled={creating}
-                  >
-                    <option value="admin">Admin (Petugas Kampus)</option>
-                    <option value="mahasiswa">Mahasiswa</option>
-                  </select>
                 </div>
                 {createError && <p className="form-error-msg" style={{ marginTop: '10px' }}>{createError}</p>}
               </div>
@@ -485,7 +516,7 @@ export function AdminUsers() {
             <form onSubmit={handleConfirmResetPassword}>
               <div className="modal-body">
                 <p style={{ fontSize: '0.9rem', color: 'var(--text-main)', marginBottom: '14px' }}>
-                  Atur kata sandi sementara untuk <strong>{resetTarget.name}</strong> ({resetTarget.email}).
+                  Atur kata sandi sementara untuk <strong>{resetTarget.name}</strong> ({formatUserIdentity(resetTarget)}).
                 </p>
                 <div className="form-group" style={{ marginBottom: '10px' }}>
                   <label className="form-label" htmlFor="reset-temp-pw">Kata Sandi Baru (Minimal 8 karakter)</label>
@@ -565,7 +596,7 @@ export function AdminUsers() {
             </div>
             <div className="modal-body">
               <p style={{ fontSize: '0.94rem', color: 'var(--text-main)', marginBottom: '12px' }}>
-                Yakin ingin menghapus akun <strong>{deleteTarget.name}</strong> ({deleteTarget.email})?
+                Yakin ingin menghapus akun <strong>{deleteTarget.name}</strong> ({formatUserIdentity(deleteTarget)})?
               </p>
               <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>
                 Seluruh laporan yang dibuat oleh akun ini ({deleteTarget.reports_count ?? 0} laporan) juga akan ikut terhapus permanen.

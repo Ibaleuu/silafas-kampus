@@ -40,8 +40,8 @@ export function AuthProvider({ children }) {
     setLoading(false);
   }, []);
 
-  const login = async (email, password) => {
-    const res = await api.login({ email, password });
+  const login = async (identifier, password) => {
+    const res = await api.login({ identifier, email: identifier, password });
     const authToken = res.token;
     const userData = res.user;
 

@@ -7,7 +7,7 @@ import {
   Building2,
   ArrowRight,
   Loader2,
-  Mail,
+  IdCard,
   Lock,
   Eye,
   EyeOff,
@@ -17,7 +17,7 @@ import campusPhoto from '../assets/gedung-kampus.png';
 import './Login.css';
 
 export function Login() {
-  const [email, setEmail] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState({});
@@ -33,16 +33,14 @@ export function Login() {
 
   const validate = () => {
     const errs = {};
-    if (!email.trim()) {
-      errs.email = 'Email wajib diisi.';
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      errs.email = 'Format email tidak valid.';
+    if (!identifier.trim()) {
+      errs.identifier = 'NIM atau Email wajib diisi.';
     }
 
     if (!password) {
-      errs.password = 'Password wajib diisi.';
+      errs.password = 'Kata sandi wajib diisi.';
     } else if (password.length < 6) {
-      errs.password = 'Password minimal 6 karakter.';
+      errs.password = 'Kata sandi minimal 6 karakter.';
     }
 
     setErrors(errs);
@@ -55,7 +53,7 @@ export function Login() {
 
     setLoading(true);
     try {
-      const user = await login(email, password);
+      const user = await login(identifier.trim(), password);
       showToast(`Selamat datang kembali, ${user.name}!`, 'success');
       if (user.role === 'admin') {
         navigate('/admin');
@@ -63,7 +61,7 @@ export function Login() {
         navigate('/dashboard');
       }
     } catch (err) {
-      showToast(err.message || 'Email atau password salah.', 'error');
+      showToast(err.message || 'NIM / Email atau kata sandi salah.', 'error');
     } finally {
       setLoading(false);
     }
@@ -90,28 +88,28 @@ export function Login() {
 
           <form onSubmit={handleSubmit} noValidate>
             <div className="form-group">
-              <label className="form-label" htmlFor="login-email">
-                Alamat Email <span className="required">*</span>
+              <label className="form-label" htmlFor="login-identifier">
+                NIM / Email <span className="required">*</span>
               </label>
               <div className="auth-input-wrap">
                 <span className="auth-input-icon" aria-hidden="true">
-                  <Mail size={17} />
+                  <IdCard size={17} />
                 </span>
                 <input
-                  id="login-email"
-                  type="email"
-                  autoComplete="email"
-                  className={`form-control ${errors.email ? 'error' : ''}`}
-                  placeholder="nama@kampus.ac.id"
-                  value={email}
+                  id="login-identifier"
+                  type="text"
+                  autoComplete="username"
+                  className={`form-control ${errors.identifier ? 'error' : ''}`}
+                  placeholder="Contoh: 2344190009 atau email admin"
+                  value={identifier}
                   onChange={(e) => {
-                    setEmail(e.target.value);
-                    if (errors.email) setErrors({ ...errors, email: '' });
+                    setIdentifier(e.target.value);
+                    if (errors.identifier) setErrors({ ...errors, identifier: '' });
                   }}
                   disabled={loading}
                 />
               </div>
-              {errors.email && <div className="form-error-msg">{errors.email}</div>}
+              {errors.identifier && <div className="form-error-msg">{errors.identifier}</div>}
             </div>
 
             <div className="form-group">
@@ -168,7 +166,7 @@ export function Login() {
           <div className="auth-role-hint">
             <ShieldCheck size={16} aria-hidden="true" />
             <span>
-              Mahasiswa dan Admin petugas masuk dari halaman ini — sistem akan mengarahkan otomatis sesuai peran akun.
+              Mahasiswa masuk menggunakan <strong>NIM</strong> (atau email terdaftar), sedangkan petugas Admin masuk menggunakan email admin.
             </span>
           </div>
 

@@ -5,7 +5,7 @@ import { ReportTimeline } from './ReportTimeline';
 import { UrgencyBadge } from './ReportUrgency';
 import { api } from '../../services/api';
 import { useToast } from '../../context/ToastContext';
-import { REPORT_RATINGS, REPORT_STATUSES, REPORT_TYPES, reportLocation } from '../../services/reportLabels';
+import { REPORT_RATINGS, REPORT_STATUSES, REPORT_TYPES, formatUserIdentity, reportLocation } from '../../services/reportLabels';
 import {
   MapPin,
   Calendar,
@@ -136,7 +136,9 @@ export function ReportDetailModal({ isOpen, onClose, report, allowFeedback = fal
             </div>
             <div>
               <div style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--text-main)' }}>{report.user.name}</div>
-              <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{report.user.email} (Pelapor)</div>
+              <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                {formatUserIdentity(report.user)} (Pelapor)
+              </div>
             </div>
           </div>
         )}

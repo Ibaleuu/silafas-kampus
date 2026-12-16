@@ -99,3 +99,14 @@ export function matchesPeriod(dateString, period) {
 export function reportLocation(report) {
   return [report.gedung, report.lantai, report.ruangan].filter(Boolean).join(' · ');
 }
+
+export function isSyntheticNimEmail(email) {
+  return typeof email === 'string' && email.toLowerCase().endsWith('@nim.silafas.ac.id');
+}
+
+export function formatUserIdentity(user) {
+  if (!user) return '-';
+  if (user.nim) return `NIM ${user.nim}`;
+  if (user.email && !isSyntheticNimEmail(user.email)) return user.email;
+  return '-';
+}
