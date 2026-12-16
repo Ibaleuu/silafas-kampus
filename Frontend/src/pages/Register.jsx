@@ -11,9 +11,6 @@ import {
   EyeOff,
   ArrowRight,
   Loader2,
-  Camera,
-  MessageSquare,
-  Activity,
 } from 'lucide-react';
 import campusPhoto from '../assets/gedung-kampus.png';
 import './Login.css';
@@ -243,45 +240,12 @@ export function Register() {
           </div>
         </div>
 
-        <aside className="auth-visual-panel" aria-label="Informasi SILAFAS Kampus">
+        <aside className="auth-visual-panel" aria-label="Gedung Kampus UPI Y.A.I">
           <img
             src={campusPhoto}
             alt="Gedung Kampus Universitas Persada Indonesia Y.A.I"
             className="auth-visual-photo"
           />
-          <div className="auth-visual-scrim" aria-hidden="true" />
-
-          <div className="auth-visual-top">
-            <span className="auth-live-pill">
-              <span className="auth-live-dot" />
-              Pendaftaran Terbuka
-            </span>
-            <span className="auth-campus-tag">UPI Y.A.I</span>
-          </div>
-
-          <div className="auth-visual-bottom">
-            <h2 className="auth-visual-title">
-              Suara Mahasiswa, Fasilitas Lebih Terjaga
-            </h2>
-            <p className="auth-visual-desc">
-              Setiap laporan tercatat rapi dengan riwayat status transparan dari Diajukan, Diverifikasi, Diproses, hingga Selesai.
-            </p>
-
-            <div className="auth-feature-pills">
-              <div className="auth-feature-chip">
-                <Camera size={16} aria-hidden="true" />
-                <span>Unggah Foto Bukti</span>
-              </div>
-              <div className="auth-feature-chip">
-                <MessageSquare size={16} aria-hidden="true" />
-                <span>Keluhan Terarah</span>
-              </div>
-              <div className="auth-feature-chip">
-                <Activity size={16} aria-hidden="true" />
-                <span>Status Real-Time</span>
-              </div>
-            </div>
-          </div>
         </aside>
       </div>
     </main>
